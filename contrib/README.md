@@ -5,6 +5,18 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Balances subpath bundle guarantee, rpcUrl validation, multi-asset batching, and decision guide (#1018, #1020, #1021, #1022)
+
+[contrib/vellar-sdk-1018-1020-1021-1022/](vellar-sdk-1018-1020-1021-1022/README.md)
+adds an esbuild-based check that `vellar-sdk/balances` alone never bundles
+`@stellar/stellar-sdk` and stays under a size ceiling, a named `InvalidRpcUrlError`
+for a malformed `createRpcBalanceReader` `rpcUrl`, direct multi-asset tests for
+`createBalanceService().getBalancesBatch`, and a balances-versus-rpc decision guide
+checked against the real exports. Changes needed outside `contrib/` are prepared as
+verified patches in its `proposed/` folder.
+
+---
+
 ## Root-export bundle isolation, rounding consistency, and bundle-size docs (#1019, #1023, #1024, #1025)
 
 [contrib/vellar-sdk-1019-1023-1024-1025/](vellar-sdk-1019-1023-1024-1025/README.md)
