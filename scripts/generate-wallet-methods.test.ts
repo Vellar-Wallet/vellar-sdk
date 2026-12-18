@@ -130,3 +130,48 @@ describe("generateWalletMethodsPage", () => {
     expect(twice).toBe(once);
   });
 });
+
+// Fixtures for the CI drift check: a VellarWallet interface before and after a
+// deliberately undocumented new member (`backup`) is added. The committed page
+// is generated from the first, so checking it against the second must fail —
+// exactly the silent drift the CI step exists to catch.
+const FIXTURE_SOURCE = `
+export interface VellarWallet {
+  /** The current session, or null before create/connect. */
+  readonly session: WalletSession | null;
+  /** Register a passkey and create the smart account. */
+  create(input?: { username?: string }): Promise<WalletSession>;
+}
+`;
+
+const FIXTURE_SOURCE_WITH_UNDOCUMENTED_MEMBER = `
+export interface VellarWallet {
+  /** The current session, or null before create/connect. */
+  readonly session: WalletSession | null;
+  /** Register a passkey and create the smart account. */
+  create(input?: { username?: string }): Promise<WalletSession>;
+  backup(): Promise<void>;
+}
+`;
+
+describe("CI drift check", () => {
+  it("catches a new, undocumented member the committed page does not document", () => {
+    const page = generateWalletMethodsPage(FIXTURE_SOURCE, PAGE_TEMPLATE);
+
+    expect(checkWalletMethodsPage({ source: FIXTURE_SOURCE, page })).toEqual({ ok: true });
+    expect(checkWalletMethodsPage({ source: FIXTURE_SOURCE_WITH_UNDOCUMENTED_MEMBER, page })).toEqual(
+      {
+        ok: false,
+        reason: expect.stringContaining("does not match"),
+      },
+    );
+  });
+
+  it("still generates the undocumented member without a description", () => {
+    const section = renderGeneratedSection(
+      extractWalletMembers(FIXTURE_SOURCE_WITH_UNDOCUMENTED_MEMBER),
+    );
+    expect(section).toContain("backup(): Promise<void>;");
+    expect(section).toContain("**`create(input?: { username?: string }): Promise<WalletSession>;`**");
+  });
+});

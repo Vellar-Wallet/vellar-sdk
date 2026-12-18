@@ -31,6 +31,10 @@ jobs:
       # Docs snippets typecheck against the current source — a quickstart that
       # drifts from the real API fails the PR that introduces the drift.
       - run: npm run check:docs
+      # wallet-methods.md is generated from the real VellarWallet interface —
+      # fail when the committed page no longer matches the generator output
+      # (an interface/JSDoc change that was not regenerated). See CONTRIBUTING.md.
+      - run: node scripts/generate-wallet-methods.mjs --check
       - run: npm test
       - run: npm run build
 

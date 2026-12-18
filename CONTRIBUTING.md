@@ -58,6 +58,17 @@ disagree. Run it locally with:
 node scripts/check-doc-defaults.mjs
 ```
 
+`website/content/docs/wallet-methods.md`'s member reference is generated from
+the real `VellarWallet` interface and its JSDoc in `src/client.ts`. If you
+change that interface or its comments, **rerun the generator and commit the
+updated page in the same pull request** — CI fails when the committed page does
+not match the freshly generated output:
+
+```sh
+node scripts/generate-wallet-methods.mjs          # regenerate the page
+node scripts/generate-wallet-methods.mjs --check  # what CI runs
+```
+
 ## Before you open a PR
 
 Make sure the package still typechecks, tests, and builds:
