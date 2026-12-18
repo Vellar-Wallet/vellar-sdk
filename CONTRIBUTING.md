@@ -80,6 +80,20 @@ The default suite is hermetic — no network, no local stack, no chain:
 npm test
 ```
 
+### Type-level tests (compile-time)
+
+Structural guarantees on exported domain types (e.g. `CreateWalletInput.username`
+being an optional string) are enforced by compile-time tests in `typetests/`,
+distinct from the vitest suite. They use `// @ts-expect-error` to assert that an
+invalid shape **fails** to compile: if the type definition regresses and the
+invalid shape becomes legal, `tsc` reports the directive as unused and the run
+fails. They are wired into `npm run typecheck` via `typetests/tsconfig.json`,
+so CI catches a type regression like any other:
+
+```sh
+npx tsc --noEmit -p typetests/tsconfig.json
+```
+
 ### Integration harness (client ↔ http-backend)
 
 `src/client-backend-harness.test.ts` wires `client.ts` to a real (loopback) mock
