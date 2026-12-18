@@ -244,3 +244,68 @@ describe("minted agent key bounded by spending-limit policy end to end (#1048)",
     ).rejects.toThrow(/unrestricted grant/);
   });
 });
+
+describe("revoke stops the key signer immediately (#1049)", () => {
+  it("a signer built from a revoked key fails its next wallet.x402.fetch with a named error", async () => {
+    const agentKey = Keypair.random();
+    const { runtime, revoked, removeAgentKey } = fakeAgentKeyRuntime();
+    const fetchImpl = pipelineRefusingWith(REVOKED_KEY_REFUSAL);
+    const signer = createSessionKeySigner({
+      address: C_ADDRESS,
+      secretKey: agentKey.secret(),
+    });
+    const wallet = buildWallet({ agentKeys: runtime, signer, fetchImpl });
+    await wallet.connect();
+
+    await wallet.agents.mint({
+      publicKey: agentKey.publicKey(),
+      grants: [{ token: TOKEN, policies: [SPENDING_POLICY] }],
+    });
+    const { hash } = await wallet.agents.revoke(agentKey.publicKey());
+    expect(hash).toBe("revoke-tx-hash");
+    expect(removeAgentKey).toHaveBeenCalledWith(agentKey.publicKey());
+    expect(revoked.has(agentKey.publicKey())).toBe(true);
+
+    // The now-stale signer is refused at verify (re-simulation), not after an
+    // on-chain settlement attempt: a clear named error, not a raw chain failure.
+    const err = await wallet.x402
+      .fetch("https://res.test/paid", { maxAmount: 10_000_000n })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(PaymentRejectedError);
+    expect((err as PaymentRejectedError).name).toBe("PaymentRejectedError");
+    expect((err as PaymentRejectedError).reason).toMatch(/revok|signer/i);
+    const asRecord = err as Record<string, unknown>;
+    expect(asRecord.settlement).toBeUndefined();
+    expect(asRecord.transaction).toBeUndefined();
+  });
+
+  it("distinguishes a revoked-key rejection from other failure types", async () => {
+    const agentKey = Keypair.random();
+    const { runtime } = fakeAgentKeyRuntime();
+    const fetchImpl = pipelineRefusingWith(REVOKED_KEY_REFUSAL);
+    const wallet = buildWallet({
+      agentKeys: runtime,
+      signer: createSessionKeySigner({
+        address: C_ADDRESS,
+        secretKey: agentKey.secret(),
+      }),
+      fetchImpl,
+    });
+    await wallet.connect();
+
+    const err = await wallet.x402
+      .fetch("https://res.test/paid", { maxAmount: 10_000_000n })
+      .catch((e: unknown) => e);
+
+    // Revoked-key refusals are verify-time PaymentRejectedError values with a
+    // revoked/signer reason — not fee-ceiling errors, and not settlement failures.
+    expect(err).toBeInstanceOf(PaymentRejectedError);
+    expect(err).not.toBeInstanceOf(FeeExceedsMaximumError);
+    expect((err as PaymentRejectedError).reason).toMatch(/revok|signer/i);
+    expect((err as PaymentRejectedError).reason).not.toMatch(/fee_exceeds_maximum|MAX_TX_FEE/);
+    // Nothing settled: no hash on the error, and no settlement-shaped fields.
+    expect((err as { settlement?: unknown }).settlement).toBeUndefined();
+    expect((err as { transaction?: unknown }).transaction).toBeUndefined();
+  });
+});

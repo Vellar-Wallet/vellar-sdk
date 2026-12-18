@@ -82,6 +82,14 @@ export interface AgentsFacade {
   /**
    * Remove the agent key from the wallet (passkey-signed). On-chain removal
    * is the remote kill: the key stops signing immediately.
+   *
+   * Immediate-effect-after-revoke guarantee: a `createSessionKeySigner`
+   * constructed from the revoked key fails its next `wallet.x402.fetch` at
+   * verify time with a clear named error (`PaymentRejectedError` carrying a
+   * revoked/signer reason), rather than continuing to produce signatures the
+   * chain would only reject later at settlement. No settlement object or
+   * transaction hash is ever produced for a revoked-key payment. See
+   * src/agents-x402-enforcement.test.ts.
    */
   revoke(publicKey: string): Promise<{ hash: string }>;
 }
