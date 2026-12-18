@@ -27,8 +27,16 @@ export interface CreateWalletInput {
   network: Network;
 }
 
+/**
+ * Input for signing a transaction. Unlike `CreateWalletInput` (whose
+ * `username` is optional), **both fields here are required**: `xdr` is the
+ * transaction to sign and `network` names the target network — neither may be
+ * omitted.
+ */
 export interface SignTransactionInput {
+  /** The transaction XDR to sign. Required. */
   xdr: string;
+  /** The Stellar network the transaction targets. Required. */
   network: Network;
 }
 

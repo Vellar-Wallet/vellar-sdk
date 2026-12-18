@@ -58,6 +58,17 @@ disagree. Run it locally with:
 node scripts/check-doc-defaults.mjs
 ```
 
+`website/content/docs/wallet-methods.md`'s member reference is generated from
+the real `VellarWallet` interface and its JSDoc in `src/client.ts`. If you
+change that interface or its comments, **rerun the generator and commit the
+updated page in the same pull request** — CI fails when the committed page does
+not match the freshly generated output:
+
+```sh
+node scripts/generate-wallet-methods.mjs          # regenerate the page
+node scripts/generate-wallet-methods.mjs --check  # what CI runs
+```
+
 ## Before you open a PR
 
 Make sure the package still typechecks, tests, and builds:
@@ -78,6 +89,20 @@ The default suite is hermetic — no network, no local stack, no chain:
 
 ```sh
 npm test
+```
+
+### Type-level tests (compile-time)
+
+Structural guarantees on exported domain types (e.g. `CreateWalletInput.username`
+being an optional string) are enforced by compile-time tests in `typetests/`,
+distinct from the vitest suite. They use `// @ts-expect-error` to assert that an
+invalid shape **fails** to compile: if the type definition regresses and the
+invalid shape becomes legal, `tsc` reports the directive as unused and the run
+fails. They are wired into `npm run typecheck` via `typetests/tsconfig.json`,
+so CI catches a type regression like any other:
+
+```sh
+npx tsc --noEmit -p typetests/tsconfig.json
 ```
 
 ### Integration harness (client ↔ http-backend)
