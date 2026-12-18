@@ -5,6 +5,20 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Agent-key multi-budget isolation, mid-session rotation, shed temporary keys, and CLI `--max-amount` (#1052, #1055, #1057, #1060)
+
+[contrib/vellar-sdk-1052-1055-1057-1060/](vellar-sdk-1052-1055-1057-1060/README.md)
+adds tests proving two agent keys with distinct spending-limit grants enforce
+independent budgets on a shared `wallet.x402` config (#1052), a distinct
+`TemporaryAgentKeyShedError` and tests for a temporary-store agent key shed at
+its storage TTL (#1055), tests proving mid-session key revocation fails an
+in-flight `wallet.x402.fetch` cleanly without corrupting session store or spend
+ledger state (#1057), and a `--max-amount` flag for `vellar pay` using the
+decimals-aware `maxAmount` helper and SDK `MaxAmountExceededError` semantics
+(#1060), plus proposed docs for `error-codes.md` and `packages/cli/README.md`.
+
+---
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)
