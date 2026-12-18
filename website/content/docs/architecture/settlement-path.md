@@ -42,7 +42,10 @@ with `fee_exceeds_maximum`.
 > transaction would actually execute on-chain right now, under current chain
 > state, including the policy's current window balance. A buyer whose spending
 > limit has 0.05 USDC of headroom left this window carries a perfectly valid
-> signature over a 1 USDC payment. Only simulation catches that.
+> signature over a 1 USDC payment. Only simulation catches that. The contrast
+> between the two checks — and why it is what allows an over-budget or
+> wrong-token payment to be rejected before settlement — is spelled out in
+> [Re-simulation, not signature validation](../x402.md#re-simulation-not-signature-validation).
 
 ## Why the facilitator builds the transaction
 
