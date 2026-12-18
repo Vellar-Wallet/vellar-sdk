@@ -21,6 +21,7 @@ import { warnIfMainnetSpread } from "./config";
 import type { FetchLike } from "./x402-client";
 import {
   assertValidX402RpcUrl,
+  assertValidX402SmartAccountConfig,
   X402NotConfiguredError,
   type SmartAccountX402Signer,
   type X402Client,
@@ -235,7 +236,10 @@ export function createVellarWallet(config: VellarWalletConfig): VellarWallet {
   // facade re-validates on every call via createX402Client, in case the config
   // object is mutated after construction.)
   const x402RpcUrl = config.x402 ? (config.x402.rpcUrl ?? config.rpcUrl) : undefined;
-  if (config.x402) assertValidX402RpcUrl(x402RpcUrl);
+  if (config.x402) {
+    assertValidX402RpcUrl(x402RpcUrl);
+    assertValidX402SmartAccountConfig(config.x402);
+  }
 
   const x402 = createX402Facade({
     config: config.x402

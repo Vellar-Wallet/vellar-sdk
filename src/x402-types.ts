@@ -168,6 +168,51 @@ export function assertValidX402RpcUrl(rpcUrl: string | undefined): asserts rpcUr
   }
 }
 
+/**
+ * Guard: `wallet.x402` is the SMART-ACCOUNT path, so its config must carry the
+ * smart-account-specific pieces — a `signer` (`createSessionKeySigner` or
+ * `createPasskeyX402Signer`) and a `simulationSourceAccount`.
+ *
+ * NO-SILENT-FALLBACK GUARANTEE: a config missing either piece fails HERE with
+ * `X402NotConfiguredError` — it never degrades into a classic-keypair-style
+ * signature. The classic `G...` path (facilitator `examples/buyer-classic.mjs`)
+ * is a different flow this SDK does not implement, so there is nothing to fall
+ * back to: `x402-signer.ts` signs only V1 (`sorobanCredentialsAddress`) auth
+ * entries (its payload-hash core rejects any other credential type outright)
+ * and its ed25519 `Keypair` is used solely to sign those auth-entry payload
+ * hashes — there is no latent classic transaction-signing path a
+ * misconfiguration could reach. Runs at `createVellarWallet` construction and
+ * again on every `createX402Client` call, matching {@link assertValidX402RpcUrl}.
+ */
+export function assertValidX402SmartAccountConfig(config: {
+  signer?: unknown;
+  simulationSourceAccount?: unknown;
+}): void {
+  const signer = config.signer as Partial<SmartAccountX402Signer> | undefined;
+  if (
+    !signer ||
+    typeof signer.address !== "string" ||
+    signer.address.length === 0 ||
+    typeof signer.signAuthEntry !== "function"
+  ) {
+    throw new X402NotConfiguredError(
+      "wallet.x402 requires a smart-account `signer` (`createSessionKeySigner` or " +
+        "`createPasskeyX402Signer`) in `x402` config. There is no classic-keypair " +
+        "fallback: a config without a smart-account signer fails here rather than " +
+        "ever producing a classic-style signature.",
+    );
+  }
+  const source = config.simulationSourceAccount;
+  if (typeof source !== "string" || source.length === 0) {
+    throw new X402NotConfiguredError(
+      "wallet.x402 requires `x402.simulationSourceAccount` (a funded classic G-account " +
+        "used only as the simulation source). There is no classic-keypair fallback: a " +
+        "config missing the smart-account pieces fails here rather than ever producing " +
+        "a classic-style signature.",
+    );
+  }
+}
+
 /** The server asked for more than the caller's `maxAmount`. No payment was signed. */
 export class MaxAmountExceededError extends Error {
   constructor(
