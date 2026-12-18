@@ -19,6 +19,13 @@ export * from "./policy-types";
 export * from "./policy-client";
 export * from "./policy-facade";
 export * from "./agents-facade";
+// x402 scope boundary: these exports implement the smart-account (C-address)
+// path only. There is intentionally NO classic G-keypair x402 helper in this
+// package — a plain keypair payment is a single auth-entry signature and lives
+// in the facilitator repo's examples/buyer-classic.mjs. Do not add a partial
+// classic signer here; see website/content/docs/x402-classic-vs-smart-account.md
+// for the tradeoffs and website/content/docs/x402-choosing-a-path.md to pick a
+// path. Enforced by src/x402-classic-scope.test.ts.
 export * from "./x402-types";
 export * from "./x402-auth-entry";
 export * from "./x402-signer";

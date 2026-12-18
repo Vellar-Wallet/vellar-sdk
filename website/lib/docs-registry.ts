@@ -57,6 +57,12 @@ export const DOC_PAGES: DocPage[] = [
   // x402 Payments — the core of the platform
   { slug: "x402", title: "x402 Agentic Payments", nav: "x402 Payments", section: "x402 Payments", tab: "reference",
     description: "Pay HTTP-402 resources from a smart account with wallet.x402.fetch() — the give-your-agent-a-budget-not-your-keys flow." },
+  { slug: "x402-classic-vs-smart-account", title: "Classic Keypair vs Smart Account (x402)",
+    nav: "Classic vs smart account", section: "x402 Payments", tab: "reference",
+    description: "When to pay x402 from a plain classic G-keypair instead of a Vellar smart account: budget enforcement, auth-entry shape, and key infrastructure tradeoffs." },
+  { slug: "x402-choosing-a-path", title: "Choosing a Path (x402)",
+    nav: "Choosing a path", section: "x402 Payments", tab: "reference",
+    description: "A short decision guide — four questions that route you to the smart-account flow or the classic-keypair flow." },
   { slug: "facilitator", title: "x402 Facilitator & Bazaar", nav: "Facilitator & Bazaar", section: "x402 Payments", tab: "reference",
     description: "The hosted Stellar x402 facilitator: verify/settle endpoints, Bazaar discovery and search, trust signals, and operational limits." },
   { slug: "upto", title: "upto — Metered Payments", nav: "Upto (metered)", section: "x402 Payments", tab: "reference",
