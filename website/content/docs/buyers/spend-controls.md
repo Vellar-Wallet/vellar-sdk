@@ -45,7 +45,10 @@ nothing is spent when it trips — you get a `MaxAmountExceededError`.
 The spending-limit policy runs inside the wallet's `__check_auth` and caps
 cumulative spend per fixed window. The agent session key is attached with
 `SignerLimits` that require the policy to co-sign any transfer, so the chain
-refuses to move funds beyond the cap even if client code is bypassed.
+refuses to move funds beyond the cap even if client code is bypassed. That
+refusal happens during the facilitator's re-simulation of the payment, before
+anything settles — see
+[Re-simulation, not signature validation](../x402.md#re-simulation-not-signature-validation).
 
 The window is **fixed (tumbling), not sliding** — spent resets to zero when the
 window elapses. Spending timed around a window boundary can therefore move up to

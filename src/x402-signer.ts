@@ -241,6 +241,12 @@ export interface SessionKeySignerConfig {
  * The agent x402 signer: a raw ed25519 session key signs each auth entry headlessly
  * (no passkey). This is the key an agent holds — its authority is bounded on-chain
  * by the spending-limit policy attached to it via `SignerLimits`.
+ *
+ * The mint-to-signer-to-enforcement path is a tested property: a key minted
+ * through `wallet.agents.mint` (src/agents-facade.ts) with a spending-limit
+ * policy grant, then used here, is actually bounded by that policy — an
+ * over-cap `wallet.x402.fetch` is rejected at re-simulation before settlement.
+ * See src/agents-x402-enforcement.test.ts.
  */
 export function createSessionKeySigner(config: SessionKeySignerConfig): SmartAccountX402Signer {
   const keypair = Keypair.fromSecret(config.secretKey);
