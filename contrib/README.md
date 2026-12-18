@@ -5,6 +5,16 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
+
+[contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)
+adds boundary tests for `formatTokenAmount` at exactly zero and for
+zero-decimals assets, tests showing `createBalanceService` delegates to any
+caller-supplied `BalanceReader`, and an export-surface test pinning
+`createRpcBalanceReader` to the `vellar-sdk/rpc` subpath and off the root entry.
+
+---
+
 ## Root-export bundle isolation, rounding consistency, and bundle-size docs (#1019, #1023, #1024, #1025)
 
 [contrib/vellar-sdk-1019-1023-1024-1025/](vellar-sdk-1019-1023-1024-1025/README.md)
