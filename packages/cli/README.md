@@ -11,6 +11,11 @@ Every command supports `--json` for machine-readable output.
 npm install -g vellar-cli
 ```
 
+Requires a resolved [`vellar-sdk`](https://www.npmjs.com/package/vellar-sdk)
+**≥ 0.4.0** — the documented minimum for x402 features. The CLI checks the
+resolved version at startup and refuses to run x402 commands below that floor
+with a clear error instead of an obscure missing-export failure.
+
 ## Commands
 
 ### `vellar search <query>`
