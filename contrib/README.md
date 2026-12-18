@@ -5,6 +5,18 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Root-export bundle isolation, rounding consistency, and bundle-size docs (#1019, #1023, #1024, #1025)
+
+[contrib/vellar-sdk-1019-1023-1024-1025/](vellar-sdk-1019-1023-1024-1025/README.md)
+adds a source-graph bundle-size test asserting the root export never pulls in
+rpc-subpath code, a cross-function rounding consistency test between
+`formatTokenAmount` and the decimals-aware `maxAmount` helper, a
+no-trustline-is-zero-not-an-error contract test for `createRpcBalanceReader`,
+and a measured bundle-size doc page kept in sync with the tests by a CI drift
+check.
+
+---
+
 ## Catalog trust and x402 shape tooling (#873, #874, #875, #877)
 
 [contrib/vellar-sdk-873-874-875-877/](vellar-sdk-873-874-875-877/README.md)
