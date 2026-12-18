@@ -1,0 +1,23 @@
+name: Wallet interface doc-sync
+
+# Issue #1028: keep the documented VellarWallet interface in wallet-methods.md
+# in sync with the real exported type. Fails with the specific member name.
+
+on:
+  pull_request:
+    paths:
+      - "src/client.ts"
+      - "website/content/docs/wallet-methods.md"
+      - "scripts/check-wallet-interface-doc-sync.mjs"
+  workflow_dispatch:
+
+jobs:
+  wallet-interface-doc-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check VellarWallet interface vs wallet-methods.md
+        run: node scripts/check-wallet-interface-doc-sync.mjs
