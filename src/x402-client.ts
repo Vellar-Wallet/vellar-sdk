@@ -40,6 +40,7 @@ import {
 } from "./x402-guards";
 import {
   assertValidX402RpcUrl,
+  assertValidX402SmartAccountConfig,
   CatalogEntryUnverifiableError,
   DisallowedAssetError,
   MaxAmountExceededError,
@@ -423,6 +424,10 @@ export function assertCatalogEntryVerifiable(url: string): void {
 export function createX402Client(deps: X402ClientDeps): X402Client {
   // Fail here, with the actionable error, not inside rpc.Server's URL parse.
   assertValidX402RpcUrl(deps.rpcUrl);
+  // Smart-account pieces checked on every call too: a config object mutated
+  // after createVellarWallet construction still fails with the typed error
+  // instead of reaching the signer with a missing piece (no classic fallback).
+  assertValidX402SmartAccountConfig(deps);
   // Fail on a malformed rule at construction, not mid-payment (#225 mirrors
   // #224's assertValidCapabilityRules posture: a typo'd rule fails loudly
   // before it can wrongly deny or wrongly admit).

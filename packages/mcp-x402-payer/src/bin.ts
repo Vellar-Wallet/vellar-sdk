@@ -12,8 +12,14 @@ import { formatError, log, registerSecret } from "./output.js";
 import { createPayer } from "./payer.js";
 import { createMcpServer, startStdio } from "./server.js";
 import { createOfficialSigner, createSmartAccountSigner } from "./signer.js";
+import { checkX402VellarSdkVersion } from "./version-guard.js";
 
 async function main(): Promise<void> {
+  // Before anything else: a resolved vellar-sdk below the 0.4.0 x402 floor
+  // cannot serve these tools, so refuse at startup with a clear message
+  // rather than failing on the first payment with a missing-export error.
+  checkX402VellarSdkVersion();
+
   const config = loadConfig();
 
   // First thing after parsing: nothing emitted from here on can carry it.

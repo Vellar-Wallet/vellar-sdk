@@ -76,6 +76,11 @@ tells the model that retrying with a larger `max_amount` will not help.
 npm install vellar-mcp-x402-payer
 ```
 
+Requires a resolved [`vellar-sdk`](https://www.npmjs.com/package/vellar-sdk)
+**≥ 0.4.0** — the documented minimum for x402 features. The server checks the
+resolved version at startup and refuses to serve x402 payments below that floor
+with a clear error instead of an obscure missing-export failure.
+
 ## Configure
 
 All configuration is environment-only. **The secret is never accepted as a tool

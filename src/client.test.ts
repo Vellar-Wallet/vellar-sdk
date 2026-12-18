@@ -183,6 +183,46 @@ describe("x402 rpcUrl validation at construction", () => {
   });
 });
 
+describe("x402 smart-account config validation (no silent classic fallback)", () => {
+  const signAuthEntry = vi.fn(async () => {
+    throw new Error("signer should not be called in these tests");
+  });
+  const signer: SmartAccountX402Signer = { address: "CWALLET", signAuthEntry };
+  const rpcUrl = "https://soroban-testnet.stellar.org";
+
+  it("an x402 config missing the smart-account signer throws X402NotConfiguredError at construction", () => {
+    expect(() =>
+      build({ x402: { simulationSourceAccount: "GSOURCE" } as never, rpcUrl }),
+    ).toThrow(X402NotConfiguredError);
+    // Nothing was signed — no classic-keypair-shaped signature is produced.
+    expect(signAuthEntry).not.toHaveBeenCalled();
+  });
+
+  it("an x402 config missing simulationSourceAccount throws X402NotConfiguredError at construction", () => {
+    expect(() => build({ x402: { signer } as never, rpcUrl })).toThrow(X402NotConfiguredError);
+    expect(signAuthEntry).not.toHaveBeenCalled();
+  });
+
+  it("a signer without a signAuthEntry method is rejected, not silently ignored", () => {
+    expect(() =>
+      build({
+        x402: { signer: { address: "CWALLET" } as never, simulationSourceAccount: "GSOURCE" },
+        rpcUrl,
+      }),
+    ).toThrow(X402NotConfiguredError);
+    expect(signAuthEntry).not.toHaveBeenCalled();
+  });
+
+  it("a config with both smart-account pieces constructs without signing anything", () => {
+    const { wallet } = build({
+      x402: { signer, simulationSourceAccount: "GSOURCE" },
+      rpcUrl,
+    });
+    expect(wallet.x402).toBeDefined();
+    expect(signAuthEntry).not.toHaveBeenCalled();
+  });
+});
+
 describe("circuit breaker around facilitator calls", () => {
   it("fast-fails pay() with CircuitOpenError once the breaker opens", async () => {
     const { wallet, backend } = build({
