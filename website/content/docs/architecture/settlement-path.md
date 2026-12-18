@@ -48,7 +48,10 @@ with `fee_exceeds_maximum`.
 
 The buyer does not sign a transaction. The buyer signs an **authorization
 entry**, which authorizes one specific transfer with `from`, `to` and `amount`
-fixed at signing time.
+fixed at signing time. The entry's `signature` ScVal differs between the
+smart-account and classic-keypair paths — see
+[Auth-Entry Signature Shapes](./auth-entry-shapes.md) for both structures
+side by side.
 
 The facilitator builds the transaction around that signed entry:
 
