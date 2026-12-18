@@ -118,6 +118,14 @@ export interface X402Client {
    * decode requirements → build + sign the SEP-41 transfer as a V1 auth entry →
    * retry with the `PAYMENT-SIGNATURE` header → return the unlocked response +
    * settlement. Never pays above `init.maxAmount`.
+   *
+   * Pre-settlement rejection guarantee: a payment the facilitator refuses at
+   * verify — including one whose re-simulation fails because the on-chain
+   * spending-limit policy would exceed its tumbling-window cap — throws
+   * `PaymentRejectedError` BEFORE settlement is read or attempted. No
+   * settlement object and no transaction hash are ever produced for such a
+   * rejection; nothing reached the chain. See
+   * website/content/docs/x402.md ("Re-simulation, not signature validation").
    */
   fetch(url: string, init: X402FetchInit): Promise<X402Response>;
   /**
