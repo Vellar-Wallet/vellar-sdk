@@ -5,6 +5,19 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Agent key token scoping, layered policy guards, end-to-end payment flow, and zero-downtime key rotation (#1050, #1051, #1053, #1056)
+
+[contrib/vellar-sdk-1050-1051-1053-1056/](vellar-sdk-1050-1051-1053-1056/README.md)
+adds a direct re-simulation test confirming a single-token agent key cannot pay
+in a different non-granted token via `createSessionKeySigner` (#1051), a doc
+page and test matrix explaining how client-side `maxAmount` layers with stacked
+on-chain co-signing policies (#1053), an end-to-end doc page, runnable example,
+and tests connecting `agents.mint` through `createSessionKeySigner` to a settled
+`wallet.x402.fetch` payment (#1050), and a zero-downtime key-rotation doc page,
+runnable loop example, and tests (#1056).
+
+---
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)
