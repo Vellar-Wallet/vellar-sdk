@@ -82,13 +82,67 @@ account. On a sponsored settlement the source and fee accounts differ and the
 buyer appears in neither, which is fee sponsorship shown on-chain rather than
 asserted.
 
+### `vellar keys mint <public-key>`
+
+Mint a policy-limited agent key (requires wallet session and passkey signature).
+
+```sh
+vellar keys mint GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE \
+  --grant CTOKEN@CPOLICY1,CPOLICY2 \
+  --grant CTOKEN2@CPOLICY3 \
+  --expires 2026-12-20T00:00:00Z \
+  --store persistent
+```
+
+The agent key is a real on-chain signer restricted to specific tokens and policy
+contracts. All operations are co-signed by the attached policies inside the
+wallet's `__check_auth`, so the key cannot exceed its budget or escape its
+policies even if compromised.
+
+**Options:**
+
+- `<public-key>`: Agent's ed25519 public key (G...). Generate with
+  `Keypair.random()` on the agent.
+- `--grant <grant>`: Token grant in format `CTOKEN@CPOLICY1,CPOLICY2` (required,
+  repeatable). Policies are AND-ed per token; at least one policy is required
+  per grant.
+- `--expires <iso-timestamp>`: Optional ISO 8601 timestamp for on-chain key
+  expiration. Expired keys stop signing without revoke.
+- `--store <mode>`: Signer durability, `persistent` (default) or `temporary`
+  (may evict at storage TTL).
+- `--json`: Output raw JSON response.
+- `--verbose`: Show request/response details (secrets redacted).
+- `--debug`: Enable debug logging (secrets redacted).
+
+Returns the transaction hash, public key, and optional expiration timestamp.
+
+### `vellar keys revoke <public-key>`
+
+Revoke an agent key (passkey-signed, immediate effect).
+
+```sh
+vellar keys revoke GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE
+```
+
+On-chain removal is immediate: the key stops signing the moment the transaction
+confirms. This is the remote kill for a lost or misbehaving agent.
+
+**Options:**
+
+- `<public-key>`: Agent ed25519 public key (G...) to revoke.
+- `--json`: Output raw JSON response.
+- `--verbose`: Show request/response details (secrets redacted).
+- `--debug`: Enable debug logging (secrets redacted).
+
+Returns the transaction hash.
+
 ## Environment variables
 
-| Variable | Meaning |
-| --- | --- |
-| `VELLAR_FACILITATOR_URL` | Facilitator base URL (default: the hosted instance) |
-| `VELLAR_SECRET` | Payer secret key, used by `pay` when no flag is given |
-| `VELLAR_NETWORK` | `testnet` (default) or `mainnet` |
+| Variable                 | Meaning                                               |
+| ------------------------ | ----------------------------------------------------- |
+| `VELLAR_FACILITATOR_URL` | Facilitator base URL (default: the hosted instance)   |
+| `VELLAR_SECRET`          | Payer secret key, used by `pay` when no flag is given |
+| `VELLAR_NETWORK`         | `testnet` (default) or `mainnet`                      |
 
 ## Notes
 
