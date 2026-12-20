@@ -5,6 +5,7 @@ import { makeQuoteCommand } from "./commands/quote.js";
 import { makePayCommand } from "./commands/pay.js";
 import { makeInspectCommand } from "./commands/inspect.js";
 import { makeKeysCommand } from "./commands/keys.js";
+import { makeSessionCommand } from "./commands/session.js";
 import { printStartupBanner } from "./banner.js";
 import { checkX402VellarSdkVersion } from "./version-guard.js";
 
@@ -35,5 +36,6 @@ program.addCommand(makeQuoteCommand());
 program.addCommand(makePayCommand());
 program.addCommand(makeInspectCommand());
 program.addCommand(makeKeysCommand());
+program.addCommand(makeSessionCommand());
 
 program.parse();
