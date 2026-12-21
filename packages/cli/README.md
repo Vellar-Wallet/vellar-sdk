@@ -82,6 +82,29 @@ account. On a sponsored settlement the source and fee accounts differ and the
 buyer appears in neither, which is fee sponsorship shown on-chain rather than
 asserted.
 
+### `vellar session`
+
+Print the current persisted WalletSession fields for debugging.
+
+```sh
+vellar session
+vellar session --json
+```
+
+Outputs all persisted session fields: `accountId`, `network`, `connected`,
+`authMethod`, `createdAt`, `lastActiveAt`, and optional `serverSessionId` and
+`keyId`.
+
+**keyId masking:** In human-readable output, `keyId` (the passkey credential id)
+is shown with the first 8 and last 4 characters visible and the middle masked
+(e.g., `AQID...oKw`). This protects against casual shoulder-surfing while
+keeping the credential id recognizable for debugging. The `--json` output
+includes the full `keyId` unmasked, since JSON is typically captured in logs or
+files, not read in-terminal.
+
+**When no session is persisted**, the command prints a clear message and exits
+cleanly (exit code 0).
+
 ### `vellar keys mint <public-key>`
 
 Mint a policy-limited agent key (requires wallet session and passkey signature).

@@ -57,7 +57,9 @@ export interface X402SignerActionEvent {
 }
 
 /** A consumer-supplied audit sink invoked for every signer action. */
-export type X402SignerActionHook = (event: X402SignerActionEvent) => void | Promise<void>;
+export type X402SignerActionHook = (
+  event: X402SignerActionEvent,
+) => void | Promise<void>;
 
 // ── raw ScVal builders (byte-identical to the wallet contract spec; verified) ──
 //
@@ -121,7 +123,11 @@ function payloadHashForEntry(
     );
   }
   creds.address().signatureExpirationLedger(expirationLedger);
-  const preimage = buildAuthorizationEntryPreimage(entry, expirationLedger, networkPassphrase);
+  const preimage = buildAuthorizationEntryPreimage(
+    entry,
+    expirationLedger,
+    networkPassphrase,
+  );
   return hash(preimage.toXDR());
 }
 
@@ -160,7 +166,8 @@ function capabilityRequestFor(
   entry: xdr.SorobanAuthorizationEntry,
 ): { resourceType: string; action: string } | undefined {
   const fn = entry.rootInvocation().function();
-  if (fn.switch().name !== "sorobanAuthorizedFunctionTypeContractFn") return undefined;
+  if (fn.switch().name !== "sorobanAuthorizedFunctionTypeContractFn")
+    return undefined;
   const call = fn.contractFn();
   return {
     resourceType: Address.fromScAddress(call.contractAddress()).toString(),
@@ -185,7 +192,12 @@ function setSignatureMap(
   const entries = [new xdr.ScMapEntry({ key: signerKey, val: signature })];
 
   for (const policy of [...policyAddresses].sort(comparePolicyAddresses)) {
-    entries.push(new xdr.ScMapEntry({ key: policySignerKey(policy), val: policySignature() }));
+    entries.push(
+      new xdr.ScMapEntry({
+        key: policySignerKey(policy),
+        val: policySignature(),
+      }),
+    );
   }
 
   entry
@@ -228,6 +240,7 @@ export interface SessionKeySignerConfig {
    * to keep a tamper-evident record of who authorized or was denied which payment.
    */
   onSignerAction?: X402SignerActionHook;
+  /**
    * Client-side capability scoping (#224): restrict which resource
    * type (contract) + action (function name) combinations this signer will
    * sign, independent of the on-chain policy. Omit for no scoping (signs
@@ -248,11 +261,15 @@ export interface SessionKeySignerConfig {
  * over-cap `wallet.x402.fetch` is rejected at re-simulation before settlement.
  * See src/agents-x402-enforcement.test.ts.
  */
-export function createSessionKeySigner(config: SessionKeySignerConfig): SmartAccountX402Signer {
+export function createSessionKeySigner(
+  config: SessionKeySignerConfig,
+): SmartAccountX402Signer {
   const keypair = Keypair.fromSecret(config.secretKey);
   const rawPk = keypair.rawPublicKey();
   if (!isContractAddress(config.address)) {
-    throw new Error(`session-key signer address must be a contract (C…): got ${config.address}`);
+    throw new Error(
+      `session-key signer address must be a contract (C…): got ${config.address}`,
+    );
   }
 
   const policies = config.policies ?? [];
@@ -268,7 +285,14 @@ export function createSessionKeySigner(config: SessionKeySignerConfig): SmartAcc
     outcome: "success" | "error",
     networkPassphrase: string,
     error?: unknown,
-  ) => onAction?.({ action, actor: config.address, outcome, networkPassphrase, error });
+  ) =>
+    onAction?.({
+      action,
+      actor: config.address,
+      outcome,
+      networkPassphrase,
+      error,
+    });
   const capabilities = config.capabilities ?? [];
   assertValidCapabilityRules(capabilities);
 
@@ -278,9 +302,18 @@ export function createSessionKeySigner(config: SessionKeySignerConfig): SmartAcc
       try {
         const entry = xdr.SorobanAuthorizationEntry.fromXDR(entryXdr, "base64");
         assertEntryAddress(entry, config.address);
-        const payload = payloadHashForEntry(entry, networkPassphrase, expirationLedger);
+        const payload = payloadHashForEntry(
+          entry,
+          networkPassphrase,
+          expirationLedger,
+        );
         const signature = keypair.sign(payload);
-        setSignatureMap(entry, ed25519SignerKey(rawPk), ed25519Signature(signature), policies);
+        setSignatureMap(
+          entry,
+          ed25519SignerKey(rawPk),
+          ed25519Signature(signature),
+          policies,
+        );
         const signed = entry.toXDR("base64");
         await fire("authorize", "success", networkPassphrase);
         return signed;
@@ -292,9 +325,18 @@ export function createSessionKeySigner(config: SessionKeySignerConfig): SmartAcc
       assertEntryAddress(entry, config.address);
       const request = capabilityRequestFor(entry);
       if (request) assertCapability(capabilities, request);
-      const payload = payloadHashForEntry(entry, networkPassphrase, expirationLedger);
+      const payload = payloadHashForEntry(
+        entry,
+        networkPassphrase,
+        expirationLedger,
+      );
       const signature = keypair.sign(payload);
-      setSignatureMap(entry, ed25519SignerKey(rawPk), ed25519Signature(signature), policies);
+      setSignatureMap(
+        entry,
+        ed25519SignerKey(rawPk),
+        ed25519Signature(signature),
+        policies,
+      );
       return entry.toXDR("base64");
     },
   };
@@ -345,9 +387,13 @@ export interface PasskeyX402SignerConfig {
  * This preserves §8 "no silent signing": a person explicitly approves each x402
  * payment with their passkey — there is no headless spend on the passkey path.
  */
-export function createPasskeyX402Signer(config: PasskeyX402SignerConfig): SmartAccountX402Signer {
+export function createPasskeyX402Signer(
+  config: PasskeyX402SignerConfig,
+): SmartAccountX402Signer {
   if (!isContractAddress(config.address)) {
-    throw new Error(`passkey signer address must be a contract (C…): got ${config.address}`);
+    throw new Error(
+      `passkey signer address must be a contract (C…): got ${config.address}`,
+    );
   }
   const onAction = config.onSignerAction;
   const fire = (
@@ -355,7 +401,14 @@ export function createPasskeyX402Signer(config: PasskeyX402SignerConfig): SmartA
     outcome: "success" | "error",
     networkPassphrase: string,
     error?: unknown,
-  ) => onAction?.({ action, actor: config.address, outcome, networkPassphrase, error });
+  ) =>
+    onAction?.({
+      action,
+      actor: config.address,
+      outcome,
+      networkPassphrase,
+      error,
+    });
   const capabilities = config.capabilities ?? [];
   assertValidCapabilityRules(capabilities);
 
@@ -365,7 +418,11 @@ export function createPasskeyX402Signer(config: PasskeyX402SignerConfig): SmartA
       try {
         const entry = xdr.SorobanAuthorizationEntry.fromXDR(entryXdr, "base64");
         assertEntryAddress(entry, config.address);
-        const payload = payloadHashForEntry(entry, networkPassphrase, expirationLedger);
+        const payload = payloadHashForEntry(
+          entry,
+          networkPassphrase,
+          expirationLedger,
+        );
         const assertion = await config.webAuthn.sign(new Uint8Array(payload));
         setSignatureMap(
           entry,
@@ -384,7 +441,11 @@ export function createPasskeyX402Signer(config: PasskeyX402SignerConfig): SmartA
       assertEntryAddress(entry, config.address);
       const request = capabilityRequestFor(entry);
       if (request) assertCapability(capabilities, request);
-      const payload = payloadHashForEntry(entry, networkPassphrase, expirationLedger);
+      const payload = payloadHashForEntry(
+        entry,
+        networkPassphrase,
+        expirationLedger,
+      );
       const assertion = await config.webAuthn.sign(new Uint8Array(payload));
       setSignatureMap(
         entry,
@@ -400,7 +461,11 @@ export function createPasskeyX402Signer(config: PasskeyX402SignerConfig): SmartA
 // ── helpers ────────────────────────────────────────────────────────────────────
 
 function isContractAddress(address: string): boolean {
-  return typeof address === "string" && address.startsWith("C") && address.length === 56;
+  return (
+    typeof address === "string" &&
+    address.startsWith("C") &&
+    address.length === 56
+  );
 }
 
 /**
@@ -409,7 +474,10 @@ function isContractAddress(address: string): boolean {
  * credential throws an opaque "address not set", so we reject V2 with a clear
  * message before touching the address.
  */
-function assertEntryAddress(entry: xdr.SorobanAuthorizationEntry, expected: string): void {
+function assertEntryAddress(
+  entry: xdr.SorobanAuthorizationEntry,
+  expected: string,
+): void {
   const creds = entry.credentials();
   if (creds.switch().name !== "sorobanCredentialsAddress") {
     throw new Error(
