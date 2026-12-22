@@ -20,6 +20,9 @@ import { x402Client } from "@x402/core/client";
 import { x402HTTPClient } from "@x402/core/http";
 import { createEd25519Signer } from "@x402/stellar";
 import { ExactStellarScheme } from "@x402/stellar/exact/client";
+// Architectural constraint: this unattended payer holds exactly one session
+// key. It never constructs `createPasskeyX402Signer`, which needs a human
+// passkey prompt per payment.
 import { createSessionKeySigner } from "vellar-sdk";
 import type { PayerConfig } from "./config.js";
 import { SelectionMismatchError } from "./errors.js";
@@ -44,7 +47,22 @@ const DEFAULT_RPC_URL: Record<string, string> = {
 export interface PaymentSigner {
   /** The paying address: `G…` for a keypair, `C…` for a smart account. */
   readonly address: string;
+  /** Present when a passkey-backed signer was wired in by mistake. */
+  readonly kind?: "session-key" | "passkey" | "keypair";
   signPayment(challenge: X402Challenge): Promise<Record<string, string>>;
+}
+
+/**
+ * Unattended startup guard: refuse a passkey signer. A passkey prompt cannot
+ * be satisfied by this process.
+ */
+export function assertUnattendedSigner(signer: PaymentSigner): void {
+  if (signer.kind === "passkey") {
+    throw new Error(
+      "MCP payer refuses to start: the configured signer is passkey-based. " +
+        "Unattended operation requires a session-key signer.",
+    );
+  }
 }
 
 /**
@@ -110,6 +128,7 @@ export function createSmartAccountSigner(config: PayerConfig): PaymentSigner {
     createSmartAccountScheme({
       signer: accountSigner,
       rpcUrl: config.rpcUrl ?? DEFAULT_RPC_URL[config.network]!,
+      expirationLedgerOffset: config.expirationLedgerOffset,
     }) as never,
   );
 
