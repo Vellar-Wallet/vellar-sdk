@@ -1,0 +1,193 @@
+{
+  "recordedFrom": "npm pack vellar-sdk@<version>, dist .d.ts of each exports entry",
+  "required": {
+    ".": [
+      "createSessionKeySigner",
+      "assertAuthEntryInvocation",
+      "ExpectedInvocation",
+      "SmartAccountX402Signer"
+    ],
+    "./x402-guards": [
+      "classifySettlement",
+      "decodePaymentRequired",
+      "decodeSettleResponseHeader",
+      "extractRejectionReason",
+      "isRetryableSettleFailure",
+      "parseAmount",
+      "selectRequirements",
+      "PaymentRequired",
+      "NoUsablePaymentOptionError",
+      "DisallowedAssetError",
+      "InvalidRequirementsError",
+      "MaxAmountExceededError",
+      "PaymentRejectedError"
+    ],
+    "./x402-untrusted": [
+      "renderUntrusted",
+      "sanitizeMetadata",
+      "sanitizeUntrusted",
+      "terminatorOf",
+      "SanitizeOptions"
+    ],
+    "./log-level": [
+      "shouldLog"
+    ]
+  },
+  "versions": {
+    "0.4.0": {
+      "subpaths": [
+        ".",
+        "./balances",
+        "./rpc"
+      ],
+      "present": {
+        ".": [
+          "createSessionKeySigner",
+          "SmartAccountX402Signer"
+        ],
+        "./x402-guards": null,
+        "./x402-untrusted": null,
+        "./log-level": null
+      }
+    },
+    "0.5.0": {
+      "subpaths": [
+        ".",
+        "./balances",
+        "./rpc"
+      ],
+      "present": {
+        ".": [
+          "createSessionKeySigner",
+          "SmartAccountX402Signer"
+        ],
+        "./x402-guards": null,
+        "./x402-untrusted": null,
+        "./log-level": null
+      }
+    },
+    "0.6.0": {
+      "subpaths": [
+        ".",
+        "./balances",
+        "./rpc",
+        "./x402-guards",
+        "./x402-untrusted",
+        "./x402-untrusted-vectors"
+      ],
+      "present": {
+        ".": [
+          "createSessionKeySigner",
+          "assertAuthEntryInvocation",
+          "ExpectedInvocation",
+          "SmartAccountX402Signer"
+        ],
+        "./x402-guards": [
+          "classifySettlement",
+          "decodePaymentRequired",
+          "decodeSettleResponseHeader",
+          "extractRejectionReason",
+          "isRetryableSettleFailure",
+          "parseAmount",
+          "selectRequirements",
+          "PaymentRequired",
+          "NoUsablePaymentOptionError",
+          "DisallowedAssetError",
+          "InvalidRequirementsError",
+          "MaxAmountExceededError",
+          "PaymentRejectedError"
+        ],
+        "./x402-untrusted": [
+          "renderUntrusted",
+          "sanitizeMetadata",
+          "sanitizeUntrusted",
+          "terminatorOf",
+          "SanitizeOptions"
+        ],
+        "./log-level": null
+      }
+    },
+    "0.6.1": {
+      "subpaths": [
+        ".",
+        "./balances",
+        "./rpc",
+        "./x402-guards",
+        "./x402-untrusted",
+        "./x402-untrusted-vectors"
+      ],
+      "present": {
+        ".": [
+          "createSessionKeySigner",
+          "assertAuthEntryInvocation",
+          "ExpectedInvocation",
+          "SmartAccountX402Signer"
+        ],
+        "./x402-guards": [
+          "classifySettlement",
+          "decodePaymentRequired",
+          "decodeSettleResponseHeader",
+          "extractRejectionReason",
+          "isRetryableSettleFailure",
+          "parseAmount",
+          "selectRequirements",
+          "PaymentRequired",
+          "NoUsablePaymentOptionError",
+          "DisallowedAssetError",
+          "InvalidRequirementsError",
+          "MaxAmountExceededError",
+          "PaymentRejectedError"
+        ],
+        "./x402-untrusted": [
+          "renderUntrusted",
+          "sanitizeMetadata",
+          "sanitizeUntrusted",
+          "terminatorOf",
+          "SanitizeOptions"
+        ],
+        "./log-level": null
+      }
+    },
+    "0.6.2": {
+      "subpaths": [
+        ".",
+        "./balances",
+        "./rpc",
+        "./x402-guards",
+        "./x402-untrusted",
+        "./x402-untrusted-vectors"
+      ],
+      "present": {
+        ".": [
+          "createSessionKeySigner",
+          "assertAuthEntryInvocation",
+          "ExpectedInvocation",
+          "SmartAccountX402Signer"
+        ],
+        "./x402-guards": [
+          "classifySettlement",
+          "decodePaymentRequired",
+          "decodeSettleResponseHeader",
+          "extractRejectionReason",
+          "isRetryableSettleFailure",
+          "parseAmount",
+          "selectRequirements",
+          "PaymentRequired",
+          "NoUsablePaymentOptionError",
+          "DisallowedAssetError",
+          "InvalidRequirementsError",
+          "MaxAmountExceededError",
+          "PaymentRejectedError"
+        ],
+        "./x402-untrusted": [
+          "renderUntrusted",
+          "sanitizeMetadata",
+          "sanitizeUntrusted",
+          "terminatorOf",
+          "SanitizeOptions"
+        ],
+        "./log-level": null
+      }
+    }
+  }
+}

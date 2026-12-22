@@ -1,0 +1,51 @@
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index a5769fc..435b803 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -69,6 +69,46 @@ node scripts/generate-wallet-methods.mjs          # regenerate the page
+ node scripts/generate-wallet-methods.mjs --check  # what CI runs
+ ```
+ 
++## Adding a typed error
++
++Every new error class extends `VellarError` (`src/vellar-error.ts`, exported
++from `vellar-sdk`). Do not extend `Error` directly. The base class carries the
++convention `WalletApiError` and `MainnetConfigError` already follow:
++
++```ts
++import { VellarError } from "./vellar-error";
++
++/** One line on when this is thrown, and whether anything was signed or spent. */
++export class SessionCeilingExceededError extends VellarError {
++  constructor(
++    readonly asset: string,
++    readonly attempted: bigint,
++  ) {
++    super("PAYER_SESSION_CEILING_EXCEEDED", `x402 payment of ${attempted} would exceed …`);
++  }
++}
++```
++
++- **`code`** is passed as the first argument to `super`. It is required,
++  SCREAMING_SNAKE_CASE, and starts with a category prefix (`PAYMENT_`, `X402_`,
++  `CONFIG_`, `PAYER_`, `WALLET_`, `POLICY_`, `TX_`, …). The constructor throws
++  if the code does not match. A code is stable API: callers branch on it, so
++  once it is released it never changes. Reuse the code from the typed error
++  catalog (#747) when the class is already listed there.
++- **`name`** is set by the base class from the concrete constructor. Do not
++  assign it yourself.
++- **Data a caller needs goes in `readonly` fields** (`asset`, `required`,
++  `ceiling`, …). Never make a caller parse the message, and never put secret
++  material in a field or in the message.
++
++A module that has to work before `vellar-sdk` resolves, like the payer's
++`version-guard.ts`, cannot import the base class. It declares
++`readonly code = "…"` and sets `name` by hand instead.
++
++`contrib/vellar-sdk-1080-1081-1082-1084/error-shape.test.ts` scans every
++exported error class in `src/` and `packages/mcp-x402-payer/src/`. It fails when
++a class that is not on its legacy list does not extend `VellarError`.
++
+ ## Before you open a PR
+ 
+ Make sure the package still typechecks, tests, and builds:

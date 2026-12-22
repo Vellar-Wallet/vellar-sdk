@@ -5,6 +5,25 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## MCP payer limit rejections, funded simulation source, SDK minimum, and a shared error base (#1080, #1081, #1082, #1084)
+
+[contrib/vellar-sdk-1080-1081-1082-1084/](vellar-sdk-1080-1081-1082-1084/README.md)
+adds:
+
+- tests proving `x402_pay` surfaces the SDK's `MaxAmountExceededError`
+  distinctly from the payer's `SessionCeilingExceededError`, in both
+  directions;
+- a startup check that refuses to start on an unfunded or payer-owned
+  `simulationSourceAccount`;
+- the payer's measured minimum `vellar-sdk` (no published release ships the
+  `vellar-sdk/log-level` subpath it imports);
+- a `VellarError` base with a stable `code` and a ratchet over every exported
+  error class.
+
+Changes outside `contrib/` are verified patches in its `proposed/` folder.
+
+---
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)

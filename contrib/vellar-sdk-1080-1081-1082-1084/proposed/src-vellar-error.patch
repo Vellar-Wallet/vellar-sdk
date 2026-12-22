@@ -1,0 +1,303 @@
+diff --git a/packages/mcp-x402-payer/src/errors.ts b/packages/mcp-x402-payer/src/errors.ts
+index ecc6633..84090da 100644
+--- a/packages/mcp-x402-payer/src/errors.ts
++++ b/packages/mcp-x402-payer/src/errors.ts
+@@ -11,11 +11,12 @@ export {
+   PaymentRejectedError,
+ } from "vellar-sdk/x402-guards";
+ 
++import { VellarError } from "vellar-sdk";
++
+ /** Startup configuration was missing or malformed. Never carries secret material. */
+-export class ConfigError extends Error {
++export class ConfigError extends VellarError {
+   constructor(message: string) {
+-    super(message);
+-    this.name = "ConfigError";
++    super("CONFIG_PAYER_INVALID", message);
+   }
+ }
+ 
+@@ -26,7 +27,7 @@ export class ConfigError extends Error {
+  * is a guard against mistakes and runaway loops — NOT a security boundary. A
+  * compromised agent is bounded by the on-chain budget, not by this.
+  */
+-export class SessionCeilingExceededError extends Error {
++export class SessionCeilingExceededError extends VellarError {
+   constructor(
+     readonly asset: string,
+     readonly attempted: bigint,
+@@ -34,10 +35,10 @@ export class SessionCeilingExceededError extends Error {
+     readonly ceiling: bigint,
+   ) {
+     super(
++      "PAYER_SESSION_CEILING_EXCEEDED",
+       `x402 payment of ${attempted} would exceed this session's ceiling for asset ${asset}: ` +
+         `${spent} already spent of ${ceiling}. Refusing to sign.`,
+     );
+-    this.name = "SessionCeilingExceededError";
+   }
+ }
+ 
+@@ -48,17 +49,17 @@ export class SessionCeilingExceededError extends Error {
+  * NOTHING spent, so this is only raised after the bounded retries are exhausted.
+  * No funds moved on any attempt that produced this error.
+  */
+-export class SettlementFailedError extends Error {
++export class SettlementFailedError extends VellarError {
+   constructor(
+     readonly attempts: number,
+     readonly lastReason?: string,
+   ) {
+     super(
++      "PAYER_SETTLEMENT_FAILED",
+       `x402 settlement did not complete after ${attempts} attempt(s)` +
+         `${lastReason ? `: ${lastReason}` : ""}. ` +
+         `No transaction hash was returned, which means nothing was spent.`,
+     );
+-    this.name = "SettlementFailedError";
+   }
+ }
+ 
+@@ -68,10 +69,9 @@ export class SettlementFailedError extends Error {
+  * unreachable while we narrow `accepts` to a single cleared option, and exists
+  * so an upstream change can never silently widen what gets paid.
+  */
+-export class SelectionMismatchError extends Error {
++export class SelectionMismatchError extends VellarError {
+   constructor(message: string) {
+-    super(message);
+-    this.name = "SelectionMismatchError";
++    super("PAYER_SELECTION_MISMATCH", message);
+   }
+ }
+ 
+@@ -88,7 +88,7 @@ export class SelectionMismatchError extends Error {
+  * be exceeded later; over-counting merely refuses a legitimate payment. Given
+  * layer 1 is a guard against mistakes, it must err toward refusing.
+  */
+-export class IndeterminateSettlementError extends Error {
++export class IndeterminateSettlementError extends VellarError {
+   constructor(
+     readonly reason: string,
+     readonly asset: string,
+@@ -96,6 +96,7 @@ export class IndeterminateSettlementError extends Error {
+     readonly rawTransaction?: string,
+   ) {
+     super(
++      "PAYER_SETTLEMENT_INDETERMINATE",
+       `The payment may have completed, but this could not be confirmed: ${reason}. ` +
+         `It was NOT retried, because retrying could pay a second time. ` +
+         `${amount} base units of ${asset} have been counted against this session's ceiling ` +
+@@ -105,6 +106,5 @@ export class IndeterminateSettlementError extends Error {
+             `check the payer account on-chain before paying again.`
+           : ` Check the payer account on-chain before paying again.`),
+     );
+-    this.name = "IndeterminateSettlementError";
+   }
+ }
+diff --git a/packages/mcp-x402-payer/src/version-guard.ts b/packages/mcp-x402-payer/src/version-guard.ts
+index 8643a93..3c0d943 100644
+--- a/packages/mcp-x402-payer/src/version-guard.ts
++++ b/packages/mcp-x402-payer/src/version-guard.ts
+@@ -19,8 +19,14 @@ import { dirname, join } from "node:path";
+ /** The documented minimum vellar-sdk for x402 features (x402.md). */
+ export const X402_MINIMUM_VELLAR_SDK_VERSION = "0.4.0";
+ 
+-/** The resolved vellar-sdk predates the x402 feature floor. */
++/**
++ * The resolved vellar-sdk predates the x402 feature floor.
++ *
++ * Carries the shared `code` shape but does not extend VellarError: this check
++ * has to work when the resolved vellar-sdk is too old to export VellarError.
++ */
+ export class X402SdkVersionError extends Error {
++  readonly code = "X402_SDK_VERSION_TOO_OLD";
+   constructor(message: string) {
+     super(message);
+     this.name = "X402SdkVersionError";
+diff --git a/src/index.ts b/src/index.ts
+index e542e4b..d8ecb1a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -9,6 +9,7 @@
+ export * from "./types";
+ export * from "./client";
+ export * from "./config";
++export * from "./vellar-error";
+ export * from "./http-backend";
+ export * from "./balances";
+ export * from "./connector";
+diff --git a/src/vellar-error.ts b/src/vellar-error.ts
+new file mode 100644
+index 0000000..941fa05
+--- /dev/null
++++ b/src/vellar-error.ts
+@@ -0,0 +1,72 @@
++// Shared base for the typed errors introduced in this batch (#1084).
++//
++// The existing convention, set by WalletApiError (src/http-backend.ts) and
++// MainnetConfigError (src/config.ts), is: extend Error, set `name` to the class
++// name, and carry a `readonly code` that callers branch on instead of matching
++// message text. VellarError makes that convention one class instead of a
++// pattern every error repeats by hand, and makes `code` mandatory.
++//
++// Codes are SCREAMING_SNAKE_CASE with a category prefix, the scheme the typed
++// error catalog already uses (contrib/structured-error-codes.ts, #460 / #747).
++// A code is stable API: once released it never changes.
++
++/** Shape every error in this batch conforms to. */
++export interface VellarErrorShape {
++  /** The class name, so `err.name` survives minification-free logging and `formatError`. */
++  readonly name: string;
++  /** Stable, machine-readable code. Never derived from the message. */
++  readonly code: string;
++  readonly message: string;
++}
++
++/** SCREAMING_SNAKE_CASE with at least one underscore-separated category prefix. */
++export const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
++
++/**
++ * Base class for every new typed error in this batch.
++ *
++ * Subclasses pass their code to `super` and must not set `name` themselves: it
++ * is taken from the concrete constructor, so a subclass cannot forget it or get
++ * it wrong.
++ *
++ * ```ts
++ * export class SessionCeilingExceededError extends VellarError {
++ *   constructor(readonly asset: string) {
++ *     super("PAYER_SESSION_CEILING_EXCEEDED", `ceiling exceeded for ${asset}`);
++ *   }
++ * }
++ * ```
++ */
++export abstract class VellarError extends Error implements VellarErrorShape {
++  readonly code: string;
++
++  protected constructor(code: string, message: string) {
++    super(message);
++    if (!ERROR_CODE_PATTERN.test(code)) throw new InvalidErrorCodeError(code);
++    this.code = code;
++    this.name = new.target.name;
++  }
++}
++
++/** True for any error carrying the shared shape, including one from another copy of this module. */
++export function isVellarErrorShape(value: unknown): value is VellarErrorShape {
++  if (!(value instanceof Error)) return false;
++  const code = (value as { code?: unknown }).code;
++  return (
++    typeof code === "string" &&
++    ERROR_CODE_PATTERN.test(code) &&
++    value.name === value.constructor.name &&
++    value.name !== "Error"
++  );
++}
++
++/** A code that does not follow {@link ERROR_CODE_PATTERN}. A bug in the error class, not in the caller. */
++export class InvalidErrorCodeError extends VellarError {
++  constructor(readonly invalidCode: string) {
++    super(
++      "CONFIG_INVALID_ERROR_CODE",
++      `Error code ${JSON.stringify(invalidCode)} is not SCREAMING_SNAKE_CASE with a category ` +
++        'prefix (e.g. "PAYMENT_MAX_AMOUNT_EXCEEDED").',
++    );
++  }
++}
+diff --git a/src/x402-types.ts b/src/x402-types.ts
+index bd7cfc5..de692a4 100644
+--- a/src/x402-types.ts
++++ b/src/x402-types.ts
+@@ -9,6 +9,7 @@
+ // time. See docs/design-x402-sdk-client.md and technical-doc.md §17.
+ 
+ import type { Network } from "./types";
++import { VellarError } from "./vellar-error";
+ 
+ /**
+  * Payment requirements for one accepted payment option, as carried in a 402
+@@ -141,10 +142,9 @@ export interface X402Client {
+ // ── errors ───────────────────────────────────────────────────────────────────
+ 
+ /** `wallet.x402` used without x402 config in `createVellarWallet`. */
+-export class X402NotConfiguredError extends Error {
++export class X402NotConfiguredError extends VellarError {
+   constructor(message: string) {
+-    super(message);
+-    this.name = "X402NotConfiguredError";
++    super("X402_NOT_CONFIGURED", message);
+   }
+ }
+ 
+@@ -222,56 +222,55 @@ export function assertValidX402SmartAccountConfig(config: {
+ }
+ 
+ /** The server asked for more than the caller's `maxAmount`. No payment was signed. */
+-export class MaxAmountExceededError extends Error {
++export class MaxAmountExceededError extends VellarError {
+   constructor(
+     readonly required: bigint,
+     readonly maxAmount: bigint,
+     readonly asset: string,
+   ) {
+     super(
++      "PAYMENT_MAX_AMOUNT_EXCEEDED",
+       `x402 payment of ${required} (${asset}) exceeds maxAmount ${maxAmount}; refusing to sign.`,
+     );
+-    this.name = "MaxAmountExceededError";
+   }
+ }
+ 
+ /** The server asked for an asset not in `allowedAssets`. No payment was signed. */
+-export class DisallowedAssetError extends Error {
++export class DisallowedAssetError extends VellarError {
+   constructor(
+     readonly asset: string,
+     readonly allowedAssets: string[],
+   ) {
+-    super(`x402 requested asset ${asset} is not in allowedAssets [${allowedAssets.join(", ")}].`);
+-    this.name = "DisallowedAssetError";
++    super(
++      "PAYMENT_DISALLOWED_ASSET",
++      `x402 requested asset ${asset} is not in allowedAssets [${allowedAssets.join(", ")}].`,
++    );
+   }
+ }
+ 
+ /** The 402 offered no payment option this client can satisfy (network/scheme/asset). */
+-export class NoUsablePaymentOptionError extends Error {
++export class NoUsablePaymentOptionError extends VellarError {
+   constructor(message: string) {
+-    super(message);
+-    this.name = "NoUsablePaymentOptionError";
++    super("PAYMENT_NO_USABLE_OPTION", message);
+   }
+ }
+ 
+ /** The facilitator rejected the payment at verify time (e.g. over-budget → the
+  * on-chain policy blocked it). Carries the facilitator's reason. */
+-export class PaymentRejectedError extends Error {
++export class PaymentRejectedError extends VellarError {
+   constructor(
+     message: string,
+     readonly reason?: string,
+   ) {
+-    super(message);
+-    this.name = "PaymentRejectedError";
++    super("PAYMENT_REJECTED", message);
+   }
+ }
+ 
+ /** A payment requirement from the server was malformed (e.g. a non-integer or
+  * negative `amount`). No payment was signed. */
+-export class InvalidRequirementsError extends Error {
++export class InvalidRequirementsError extends VellarError {
+   constructor(message: string) {
+-    super(message);
+-    this.name = "InvalidRequirementsError";
++    super("PAYMENT_INVALID_REQUIREMENTS", message);
+   }
+ }
+ 
