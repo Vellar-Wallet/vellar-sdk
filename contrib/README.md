@@ -5,6 +5,16 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Ledger-window reset timing, friendbot command, and MCP payer session vs on-chain window (#1072, #1073, #1078, #1079)
+
+[contrib/vellar-sdk-1072-1073-1078-1079/](vellar-sdk-1072-1073-1078-1079/README.md)
+adds a `vellar ledger-window` command that reports time until the next tumbling
+reset alongside the remaining budget, a testnet-only `vellar friendbot` command
+with rate-limit handling, a test that the MCP payer surfaces an on-chain
+tumbling-window rejection its own ledger would have allowed, and a doc page on
+how the session ceiling relates to the on-chain cap. Changes needed outside
+`contrib/` are prepared as verified patches in its `proposed/` folder.
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)

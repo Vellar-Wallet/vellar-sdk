@@ -1,0 +1,48 @@
+diff --git a/packages/mcp-x402-payer/README.md b/packages/mcp-x402-payer/README.md
+index 56b4605..818f9b9 100644
+--- a/packages/mcp-x402-payer/README.md
++++ b/packages/mcp-x402-payer/README.md
+@@ -70,6 +70,21 @@ layer 1 refuses *before signing*, layer 2 refuses *at settlement inside the
+ wallet contract*. A refusal from layer 2 is visible as a policy rejection and
+ tells the model that retrying with a larger `max_amount` will not help.
+ 
++### The session ceiling is not the on-chain window
++
++The session ceiling and the on-chain spending-limit cap do not imply each other.
++Satisfying the session ceiling does not guarantee the on-chain cap is also
++satisfied, and vice versa. The ledger counts only this process's confirmed
++settlements and resets on restart. The policy counts every spend from the
++wallet and resets on a fixed tumbling window. A fresh session can report its
++full ceiling as remaining while the wallet's window is nearly exhausted. The
++payment is then signed and refused on-chain as a `PaymentRejectedError`.
++`x402_session_budget` reports the session's accounting, never the chain's.
++Estimate the chain's side with `vellar ledger-window`.
++
++See [MCP payer session ceiling vs the on-chain spending-limit window](../../contrib/vellar-sdk-1072-1073-1078-1079/mcp-payer-session-vs-onchain.md)
++for the comparison table and a worked example.
++
+ ## Install
+ 
+ ```sh
+diff --git a/packages/mcp-x402-payer/src/ledger.ts b/packages/mcp-x402-payer/src/ledger.ts
+index 1a5984f..d48c213 100644
+--- a/packages/mcp-x402-payer/src/ledger.ts
++++ b/packages/mcp-x402-payer/src/ledger.ts
+@@ -11,6 +11,17 @@
+ // chain-enforced budget in a Vellar smart account, which no amount of emitted
+ // text can exceed. See the README — do not let this be mistaken for that.
+ //
++// NOT AN ON-CHAIN BUDGET ORACLE. This ledger is session-scoped accounting. Its
++// `remaining` is what THIS process will still allow, never what the chain will
++// accept. It cannot see spends made by an earlier process, another agent on the
++// same wallet, or any other client, and it has no window: the on-chain
++// spending-limit policy resets on a fixed tumbling window, this ledger only on
++// restart. Room here does not mean room on-chain, and room on-chain does not
++// mean room here. When the two disagree, the chain wins and the payer surfaces
++// its refusal as a PaymentRejectedError. See contrib/vellar-sdk-1072-1073-1078-1079/
++// mcp-payer-session-vs-onchain.md for the four enforcement layers, and its
++// session-vs-onchain.test.ts for the disagreement cases.
++//
+ // Accounting rule: spend is recorded ONLY on a confirmed settlement. Roughly one
+ // testnet settlement in three returns an empty transaction with nothing spent,
+ // so debiting per attempt would drift the ledger away from reality.

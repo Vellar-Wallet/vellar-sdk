@@ -1,0 +1,966 @@
+diff --git a/packages/cli/README.md b/packages/cli/README.md
+index 75d67a4..c53693c 100644
+--- a/packages/cli/README.md
++++ b/packages/cli/README.md
+@@ -105,6 +105,59 @@ files, not read in-terminal.
+ **When no session is persisted**, the command prints a clear message and exits
+ cleanly (exit code 0).
+ 
++### `vellar ledger-window`
++
++Estimate the on-chain spending-limit policy's tumbling window: the remaining
++budget and the time until the window next resets. Nothing is read from the
++chain. You supply the policy's cap and window length and what you know about
++the current window.
++
++```bash
++vellar ledger-window --cap 50000000 --window 24h \
++  --window-start 2026-12-22T00:00:00Z --spent 45000000
++```
++
++| Flag | Meaning |
++| ---- | ------- |
++| `--cap <baseUnits>` | Policy cap per window (required) |
++| `--window <duration>` | Window length: milliseconds, or `90s`, `15m`, `24h`, `1d` (required) |
++| `--window-start <time>` | When the current window started (ISO-8601 or epoch ms) |
++| `--spent <baseUnits>` | Spent so far in the current window (default `0`) |
++| `--now <time>` | Evaluate at this time instead of the system clock |
++| `--json` | Output raw JSON |
++
++Output fields:
++
++- `remaining` — the cap minus spend in the current window, floored at zero.
++- `time until reset` (`msUntilReset` in `--json`) — the time until the window
++  resets. It falls toward zero just before a reset. Just after a reset it is the
++  full window, because the next window starts with the next spend. Use it to
++  decide whether to wait for a reset or raise the policy limit.
++
++The window tumbles rather than slides, so up to 2x the cap can move around a
++reset. See [Spending policies](https://docs.vellar.xyz/docs/architecture/spending-policies).
++This is an estimate. Only the chain decides whether a payment fits.
++
++### `vellar friendbot [address]`
++
++Fund a testnet account through Friendbot. This is the
++`curl "https://friendbot.stellar.org?addr=G..."` call from the
++[x402 guide](https://docs.vellar.xyz/docs/x402) and the
++[Quickstart](https://docs.vellar.xyz/docs/getting-started/quickstart#0-install).
++
++```bash
++vellar friendbot GABC...        # fund an existing account
++vellar friendbot                # generate a fresh keypair and fund it
++```
++
++If you omit the address, the command generates a fresh keypair and prints its
++secret once. The secret is not saved anywhere, and the key is for testnet only.
++
++Friendbot exists only on testnet. The command refuses `--network mainnet`
++(including `VELLAR_NETWORK=mainnet`) before it sends any request. A Friendbot
++rate limit (HTTP 429) exits with code 1 and reports `Retry-After` when Friendbot
++sends one. Other failures report Friendbot's own error detail.
++
+ ### `vellar keys mint <public-key>`
+ 
+ Mint a policy-limited agent key (requires wallet session and passkey signature).
+diff --git a/packages/cli/src/bin.ts b/packages/cli/src/bin.ts
+index a8cc2b5..308da10 100644
+--- a/packages/cli/src/bin.ts
++++ b/packages/cli/src/bin.ts
+@@ -6,6 +6,8 @@ import { makePayCommand } from "./commands/pay.js";
+ import { makeInspectCommand } from "./commands/inspect.js";
+ import { makeKeysCommand } from "./commands/keys.js";
+ import { makeSessionCommand } from "./commands/session.js";
++import { makeLedgerWindowCommand } from "./commands/ledger-window.js";
++import { makeFriendbotCommand } from "./commands/friendbot.js";
+ import { printStartupBanner } from "./banner.js";
+ import { checkX402VellarSdkVersion } from "./version-guard.js";
+ 
+@@ -37,5 +39,7 @@ program.addCommand(makePayCommand());
+ program.addCommand(makeInspectCommand());
+ program.addCommand(makeKeysCommand());
+ program.addCommand(makeSessionCommand());
++program.addCommand(makeLedgerWindowCommand());
++program.addCommand(makeFriendbotCommand());
+ 
+ program.parse();
+diff --git a/packages/cli/src/commands/friendbot.test.ts b/packages/cli/src/commands/friendbot.test.ts
+new file mode 100644
+index 0000000..e552d85
+--- /dev/null
++++ b/packages/cli/src/commands/friendbot.test.ts
+@@ -0,0 +1,160 @@
++import { Keypair, StrKey } from "@stellar/stellar-sdk";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import {
++  FriendbotError,
++  FriendbotRateLimitedError,
++  fundWithFriendbot,
++  makeFriendbotCommand,
++  setFriendbotFetch,
++} from "./friendbot.js";
++
++const ADDRESS = Keypair.random().publicKey();
++const HASH = "a".repeat(64);
++
++function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
++  return new Response(JSON.stringify(body), {
++    status,
++    headers: { "content-type": "application/json", ...headers },
++  });
++}
++
++function recordingFetch(res: Response | (() => Promise<Response>)) {
++  const urls: string[] = [];
++  const impl = vi.fn(async (url: string) => {
++    urls.push(url);
++    return typeof res === "function" ? res() : res;
++  });
++  return Object.assign(impl, { urls });
++}
++
++async function run(args: string[]) {
++  let stdout = "";
++  let stderr = "";
++  let exitCode: number | undefined;
++  vi.spyOn(console, "log").mockImplementation((m: unknown) => void (stdout += `${String(m)}\n`));
++  vi.spyOn(console, "error").mockImplementation((m: unknown) => void (stderr += `${String(m)}\n`));
++  vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
++    exitCode = code;
++  }) as never);
++  await makeFriendbotCommand().parseAsync(args, { from: "user" });
++  return { stdout, stderr, exitCode };
++}
++
++afterEach(() => {
++  setFriendbotFetch(undefined);
++  vi.restoreAllMocks();
++});
++
++describe("fundWithFriendbot", () => {
++  it("calls the documented endpoint with ?addr= and returns the funded address", async () => {
++    const f = recordingFetch(json(200, { hash: HASH }));
++    const result = await fundWithFriendbot(ADDRESS, { fetchImpl: f });
++    expect(result).toEqual({ address: ADDRESS, hash: HASH });
++    expect(f.urls).toEqual([`https://friendbot.stellar.org/?addr=${ADDRESS}`]);
++  });
++
++  it("treats a 2xx with an unreadable body as funded", async () => {
++    const f = recordingFetch(new Response("ok", { status: 200 }));
++    await expect(fundWithFriendbot(ADDRESS, { fetchImpl: f })).resolves.toEqual({ address: ADDRESS });
++  });
++
++  it("raises FriendbotRateLimitedError on 429, carrying Retry-After", async () => {
++    const f = recordingFetch(json(429, { detail: "rate limit exceeded" }, { "retry-after": "30" }));
++    const err = await fundWithFriendbot(ADDRESS, { fetchImpl: f }).catch((e: unknown) => e);
++    expect(err).toBeInstanceOf(FriendbotRateLimitedError);
++    expect(err).toBeInstanceOf(FriendbotError);
++    expect((err as FriendbotRateLimitedError).retryAfterSeconds).toBe(30);
++    expect((err as FriendbotRateLimitedError).status).toBe(429);
++    expect((err as Error).message).toMatch(/rate limit exceeded.*Retry after 30s/);
++  });
++
++  it("raises FriendbotRateLimitedError on 429 without Retry-After", async () => {
++    const f = recordingFetch(new Response("", { status: 429 }));
++    const err = (await fundWithFriendbot(ADDRESS, { fetchImpl: f }).catch((e: unknown) => e)) as FriendbotRateLimitedError;
++    expect(err).toBeInstanceOf(FriendbotRateLimitedError);
++    expect(err.retryAfterSeconds).toBeUndefined();
++    expect(err.message).toMatch(/Wait before retrying/);
++  });
++
++  it("surfaces Friendbot's detail on other failures (e.g. an already-funded account)", async () => {
++    const f = recordingFetch(json(400, { detail: "createAccountAlreadyExist" }));
++    const err = (await fundWithFriendbot(ADDRESS, { fetchImpl: f }).catch((e: unknown) => e)) as FriendbotError;
++    expect(err).toBeInstanceOf(FriendbotError);
++    expect(err).not.toBeInstanceOf(FriendbotRateLimitedError);
++    expect(err.status).toBe(400);
++    expect(err.message).toBe("createAccountAlreadyExist");
++  });
++
++  it("falls back to a status message when the body has no detail", async () => {
++    const f = recordingFetch(new Response("", { status: 503 }));
++    await expect(fundWithFriendbot(ADDRESS, { fetchImpl: f })).rejects.toThrow("Friendbot request failed (503)");
++  });
++
++  it("wraps a network failure", async () => {
++    const f = recordingFetch(() => Promise.reject(new Error("ECONNRESET")));
++    await expect(fundWithFriendbot(ADDRESS, { fetchImpl: f })).rejects.toThrow(/could not reach Friendbot: ECONNRESET/);
++  });
++
++  it("refuses an invalid address without making a request", async () => {
++    const f = recordingFetch(json(200, {}));
++    await expect(fundWithFriendbot("GNOTANADDRESS", { fetchImpl: f })).rejects.toThrow(/not a valid Stellar account/);
++    expect(f).not.toHaveBeenCalled();
++  });
++});
++
++describe("vellar friendbot", () => {
++  it("is named 'friendbot' with an optional address argument", () => {
++    const cmd = makeFriendbotCommand();
++    expect(cmd.name()).toBe("friendbot");
++    expect(cmd.registeredArguments).toHaveLength(1);
++    expect(cmd.registeredArguments[0]!.required).toBe(false);
++  });
++
++  it("reports the funded address it was given", async () => {
++    setFriendbotFetch(recordingFetch(json(200, { hash: HASH })));
++    const { stdout, exitCode } = await run([ADDRESS]);
++    expect(exitCode).toBeUndefined();
++    expect(stdout).toContain(`Funded ${ADDRESS} on testnet.`);
++    expect(stdout).toContain(HASH);
++    expect(stdout).not.toMatch(/secret/);
++  });
++
++  it("generates a fresh keypair when no address is given and funds that address", async () => {
++    const f = recordingFetch(json(200, { hash: HASH }));
++    setFriendbotFetch(f);
++    const { stdout } = await run(["--json"]);
++    const out = JSON.parse(stdout) as { address: string; secret: string; generated: boolean; funded: boolean };
++    expect(out.generated).toBe(true);
++    expect(out.funded).toBe(true);
++    expect(StrKey.isValidEd25519PublicKey(out.address)).toBe(true);
++    expect(Keypair.fromSecret(out.secret).publicKey()).toBe(out.address);
++    expect(f.urls[0]).toContain(`addr=${out.address}`);
++  });
++
++  it("refuses mainnet before making any request", async () => {
++    const f = recordingFetch(json(200, {}));
++    setFriendbotFetch(f);
++    const { stderr, exitCode } = await run([ADDRESS, "--network", "mainnet"]);
++    expect(exitCode).toBe(1);
++    expect(stderr).toMatch(/only exists on testnet/);
++    expect(f).not.toHaveBeenCalled();
++  });
++
++  it("defaults to testnet even when VELLAR_NETWORK is unset", () => {
++    const prev = process.env.VELLAR_NETWORK;
++    delete process.env.VELLAR_NETWORK;
++    try {
++      const opt = makeFriendbotCommand().options.find((o) => o.long === "--network");
++      expect(opt?.defaultValue).toBe("testnet");
++    } finally {
++      if (prev !== undefined) process.env.VELLAR_NETWORK = prev;
++    }
++  });
++
++  it("exits 1 with the rate-limit message on 429", async () => {
++    setFriendbotFetch(recordingFetch(json(429, { detail: "rate limit exceeded" }, { "retry-after": "10" })));
++    const { stderr, exitCode } = await run([ADDRESS]);
++    expect(exitCode).toBe(1);
++    expect(stderr).toMatch(/rate-limited.*Retry after 10s/);
++  });
++});
+diff --git a/packages/cli/src/commands/friendbot.ts b/packages/cli/src/commands/friendbot.ts
+new file mode 100644
+index 0000000..d904a27
+--- /dev/null
++++ b/packages/cli/src/commands/friendbot.ts
+@@ -0,0 +1,180 @@
++import { Keypair, StrKey } from "@stellar/stellar-sdk";
++import { Command } from "commander";
++
++// `vellar friendbot [address]` — fund a testnet account through Friendbot.
++//
++// Wraps the documented call `curl "https://friendbot.stellar.org?addr=G..."`
++// (website/content/docs/x402.md, linked from the Quickstart). Friendbot exists
++// only on testnet, so the command refuses mainnet before any request is made.
++//
++// Error handling follows the funding helper in contrib/examples/faucet-helper:
++// a non-2xx response becomes a named error carrying Friendbot's own `detail`.
++// A 429 gets its own subclass so a caller can back off instead of retrying hot.
++
++export const FRIENDBOT_URL = "https://friendbot.stellar.org";
++
++export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
++
++export class FriendbotError extends Error {
++  constructor(
++    message: string,
++    readonly status?: number,
++  ) {
++    super(message);
++    this.name = "FriendbotError";
++  }
++}
++
++export class FriendbotRateLimitedError extends FriendbotError {
++  constructor(
++    message: string,
++    readonly retryAfterSeconds?: number,
++  ) {
++    super(message, 429);
++    this.name = "FriendbotRateLimitedError";
++  }
++}
++
++export class FriendbotNetworkError extends Error {
++  constructor(network: string) {
++    super(`Friendbot only exists on testnet; refusing to run against "${network}".`);
++    this.name = "FriendbotNetworkError";
++  }
++}
++
++export interface FundResult {
++  address: string;
++  /** The funding transaction hash, when Friendbot returned one. */
++  hash?: string;
++}
++
++async function readDetail(res: Response): Promise<string | undefined> {
++  try {
++    const body = (await res.json()) as { detail?: string; error?: string; title?: string };
++    return body.detail ?? body.error ?? body.title;
++  } catch {
++    return undefined;
++  }
++}
++
++function parseRetryAfter(res: Response): number | undefined {
++  const raw = res.headers.get("retry-after");
++  if (raw === null || !/^\d+$/.test(raw.trim())) return undefined;
++  return Number(raw.trim());
++}
++
++/** Fund `address` via Friendbot. Throws a FriendbotError on any failure. */
++export async function fundWithFriendbot(
++  address: string,
++  opts: { fetchImpl?: FetchLike; baseUrl?: string } = {},
++): Promise<FundResult> {
++  if (!StrKey.isValidEd25519PublicKey(address)) {
++    throw new FriendbotError(`"${address}" is not a valid Stellar account address (G...)`);
++  }
++
++  const url = new URL(opts.baseUrl ?? FRIENDBOT_URL);
++  url.searchParams.set("addr", address);
++  const doFetch = opts.fetchImpl ?? ((u, init) => fetch(u, init));
++
++  let res: Response;
++  try {
++    res = await doFetch(url.toString());
++  } catch (err) {
++    throw new FriendbotError(
++      `could not reach Friendbot: ${err instanceof Error ? err.message : "network request failed"}`,
++    );
++  }
++
++  if (res.status === 429) {
++    const retryAfterSeconds = parseRetryAfter(res);
++    const detail = await readDetail(res);
++    throw new FriendbotRateLimitedError(
++      `Friendbot rate-limited this request${detail ? `: ${detail}` : ""}. ` +
++        (retryAfterSeconds !== undefined
++          ? `Retry after ${retryAfterSeconds}s.`
++          : "Wait before retrying."),
++      retryAfterSeconds,
++    );
++  }
++
++  if (!res.ok) {
++    const detail = await readDetail(res);
++    throw new FriendbotError(detail ?? `Friendbot request failed (${res.status})`, res.status);
++  }
++
++  let hash: string | undefined;
++  try {
++    const data = (await res.json()) as { hash?: string; id?: string };
++    hash = data.hash ?? data.id;
++  } catch {
++    // A 2xx is success per Friendbot behaviour even if the body is unreadable.
++  }
++  return hash !== undefined ? { address, hash } : { address };
++}
++
++let fetchImpl: FetchLike | undefined;
++
++/** For testing: inject a fetch implementation. Pass undefined to restore. */
++export function setFriendbotFetch(fn: FetchLike | undefined): void {
++  fetchImpl = fn;
++}
++
++interface FriendbotOptions {
++  network: string;
++  friendbotUrl?: string;
++  json?: boolean;
++}
++
++export function makeFriendbotCommand(): Command {
++  return new Command("friendbot")
++    .description("Fund a testnet account via Friendbot (generates a fresh keypair if no address is given)")
++    .argument("[address]", "Account to fund (G...). Omit to generate a fresh testnet keypair")
++    .option("--network <network>", "Network: testnet only", process.env.VELLAR_NETWORK ?? "testnet")
++    .option("--friendbot-url <url>", "Friendbot base URL", FRIENDBOT_URL)
++    .option("--json", "Output raw JSON")
++    .action(async (address: string | undefined, opts: FriendbotOptions) => {
++      try {
++        if (opts.network !== "testnet") {
++          throw new FriendbotNetworkError(opts.network);
++        }
++
++        const generated = address === undefined ? Keypair.random() : undefined;
++        const target = address ?? generated!.publicKey();
++
++        const result = await fundWithFriendbot(target, {
++          ...(fetchImpl ? { fetchImpl } : {}),
++          ...(opts.friendbotUrl ? { baseUrl: opts.friendbotUrl } : {}),
++        });
++
++        if (opts.json) {
++          console.log(
++            JSON.stringify(
++              {
++                address: result.address,
++                network: "testnet",
++                funded: true,
++                generated: generated !== undefined,
++                ...(result.hash ? { hash: result.hash } : {}),
++                ...(generated ? { secret: generated.secret() } : {}),
++              },
++              null,
++              2,
++            ),
++          );
++          return;
++        }
++
++        console.log(`Funded ${result.address} on testnet.`);
++        if (result.hash) console.log(`  transaction: ${result.hash}`);
++        if (generated) {
++          // Shown once because the key was created here and exists nowhere else.
++          // Testnet only: never reuse this key on mainnet.
++          console.log(`  secret:      ${generated.secret()}`);
++          console.log("  This keypair was generated for testnet. Store the secret now; it is not saved.");
++        }
++      } catch (err) {
++        console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
++        process.exit(1);
++      }
++    });
++}
+diff --git a/packages/cli/src/commands/ledger-window.test.ts b/packages/cli/src/commands/ledger-window.test.ts
+new file mode 100644
+index 0000000..1daefae
+--- /dev/null
++++ b/packages/cli/src/commands/ledger-window.test.ts
+@@ -0,0 +1,212 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import {
++  computeLedgerWindow,
++  formatDuration,
++  makeLedgerWindowCommand,
++  parseDurationMs,
++  setLedgerWindowClock,
++} from "./ledger-window.js";
++import { estimateTumblingWindow, TumblingWindowInputError } from "../tumbling-window.js";
++
++const DAY = 86_400_000;
++const START = Date.parse("2026-12-22T00:00:00.000Z");
++
++async function run(args: string[]): Promise<{ stdout: string; stderr: string; exitCode?: number }> {
++  let stdout = "";
++  let stderr = "";
++  let exitCode: number | undefined;
++  vi.spyOn(console, "log").mockImplementation((m: unknown) => void (stdout += `${String(m)}\n`));
++  vi.spyOn(console, "error").mockImplementation((m: unknown) => void (stderr += `${String(m)}\n`));
++  vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
++    exitCode = code;
++  }) as never);
++  await makeLedgerWindowCommand().parseAsync(args, { from: "user" });
++  return { stdout, stderr, ...(exitCode !== undefined ? { exitCode } : {}) };
++}
++
++afterEach(() => {
++  setLedgerWindowClock(undefined);
++  vi.restoreAllMocks();
++});
++
++describe("time remaining until the next tumbling reset", () => {
++  it("is window end minus now for a known window length and current time", () => {
++    const r = computeLedgerWindow({
++      cap: "1000000000",
++      window: "24h",
++      windowStart: new Date(START).toISOString(),
++      spent: "250000000",
++      now: new Date(START + 6 * 3_600_000).toISOString(),
++    });
++    expect(r.msUntilReset).toBe(18 * 3_600_000);
++    expect(r.windowEndsAtMs).toBe(START + DAY);
++    expect(r.remaining).toBe(750_000_000n);
++    expect(r.rolledOver).toBe(false);
++  });
++
++  it("is near zero immediately before a reset", () => {
++    const r = estimateTumblingWindow({
++      cap: 100n,
++      windowMs: DAY,
++      windowStartMs: START,
++      spent: 100n,
++      nowMs: START + DAY - 1,
++    });
++    expect(r.msUntilReset).toBe(1);
++    expect(r.remaining).toBe(0n);
++    expect(r.rolledOver).toBe(false);
++  });
++
++  it("is the full window immediately after a reset, with the old spend dropped", () => {
++    const r = estimateTumblingWindow({
++      cap: 100n,
++      windowMs: DAY,
++      windowStartMs: START,
++      spent: 100n,
++      nowMs: START + DAY,
++    });
++    expect(r.msUntilReset).toBe(DAY);
++    expect(r.remaining).toBe(100n);
++    expect(r.spent).toBe(0n);
++    expect(r.rolledOver).toBe(true);
++    expect(r.windowEndsAtMs).toBeUndefined();
++  });
++
++  it("is the full window at the instant a window opens", () => {
++    const r = estimateTumblingWindow({ cap: 100n, windowMs: DAY, windowStartMs: START, spent: 1n, nowMs: START });
++    expect(r.msUntilReset).toBe(DAY);
++    expect(r.remaining).toBe(99n);
++  });
++
++  it("reports a full window and the whole cap when nothing has been spent yet", () => {
++    const r = estimateTumblingWindow({ cap: 100n, windowMs: DAY, spent: 0n, nowMs: START });
++    expect(r).toMatchObject({ msUntilReset: DAY, remaining: 100n, rolledOver: false });
++  });
++
++  it("floors remaining at zero when spent exceeds the cap (the 2x boundary case)", () => {
++    const r = estimateTumblingWindow({ cap: 100n, windowMs: DAY, windowStartMs: START, spent: 150n, nowMs: START + 1 });
++    expect(r.remaining).toBe(0n);
++  });
++});
++
++describe("input failure modes", () => {
++  const base = { cap: 100n, windowMs: DAY, windowStartMs: START, spent: 0n, nowMs: START };
++
++  it.each([
++    ["zero cap", { cap: 0n }],
++    ["zero window", { windowMs: 0 }],
++    ["fractional window", { windowMs: 1.5 }],
++    ["negative spent", { spent: -1n }],
++    ["window start in the future", { windowStartMs: START + 1 }],
++  ])("rejects %s", (_label, over) => {
++    expect(() => estimateTumblingWindow({ ...base, ...over })).toThrow(TumblingWindowInputError);
++  });
++
++  it("rejects spend with no window start", () => {
++    expect(() => estimateTumblingWindow({ cap: 100n, windowMs: DAY, spent: 5n, nowMs: START })).toThrow(
++      /no window start/,
++    );
++  });
++
++  it.each(["", "-1", "1.5h", "24x", "0", "0s"])("rejects window length %j", (raw) => {
++    expect(() => parseDurationMs(raw)).toThrow(TumblingWindowInputError);
++  });
++
++  it("parses every supported unit", () => {
++    expect(parseDurationMs("250")).toBe(250);
++    expect(parseDurationMs("250ms")).toBe(250);
++    expect(parseDurationMs("90s")).toBe(90_000);
++    expect(parseDurationMs("15m")).toBe(900_000);
++    expect(parseDurationMs("24h")).toBe(DAY);
++    expect(parseDurationMs("1d")).toBe(DAY);
++  });
++});
++
++describe("formatDuration", () => {
++  it.each([
++    [0, "0s"],
++    [1, "1ms"],
++    [999, "999ms"],
++    [1_000, "1s"],
++    [DAY + 2 * 3_600_000 + 3 * 60_000 + 4_000, "1d 2h 3m 4s"],
++    [18 * 3_600_000, "18h"],
++  ])("%d ms -> %s", (ms, expected) => {
++    expect(formatDuration(ms)).toBe(expected);
++  });
++});
++
++describe("vellar ledger-window", () => {
++  it("is named 'ledger-window' and requires --cap and --window", () => {
++    const cmd = makeLedgerWindowCommand();
++    expect(cmd.name()).toBe("ledger-window");
++    const required = cmd.options.filter((o) => o.mandatory).map((o) => o.long);
++    expect(required).toEqual(["--cap", "--window"]);
++  });
++
++  it("prints remaining budget and time until reset alongside each other", async () => {
++    setLedgerWindowClock(() => START + 6 * 3_600_000);
++    const { stdout, exitCode } = await run([
++      "--cap",
++      "1000000000",
++      "--window",
++      "24h",
++      "--window-start",
++      String(START),
++      "--spent",
++      "250000000",
++    ]);
++    expect(exitCode).toBeUndefined();
++    expect(stdout).toMatch(/remaining:\s+750000000/);
++    expect(stdout).toMatch(/time until reset:\s+18h/);
++    expect(stdout).toContain("2026-12-23T00:00:00.000Z");
++    expect(stdout).toMatch(/estimate/);
++  });
++
++  it("emits msUntilReset in --json output", async () => {
++    const { stdout } = await run([
++      "--cap",
++      "100",
++      "--window",
++      "1d",
++      "--window-start",
++      String(START),
++      "--spent",
++      "40",
++      "--now",
++      String(START + DAY - 1),
++      "--json",
++    ]);
++    const parsed = JSON.parse(stdout) as Record<string, unknown>;
++    expect(parsed).toMatchObject({
++      remaining: "60",
++      msUntilReset: 1,
++      windowEndsAt: "2026-12-23T00:00:00.000Z",
++      rolledOver: false,
++      estimate: true,
++    });
++  });
++
++  it("reports a rolled-over window as a full window with a note", async () => {
++    const { stdout } = await run([
++      "--cap",
++      "100",
++      "--window",
++      "1d",
++      "--window-start",
++      String(START),
++      "--spent",
++      "100",
++      "--now",
++      String(START + DAY),
++    ]);
++    expect(stdout).toMatch(/remaining:\s+100/);
++    expect(stdout).toMatch(/time until reset:\s+1d/);
++    expect(stdout).toMatch(/has elapsed/);
++  });
++
++  it("exits 1 with a message on malformed input", async () => {
++    const { stderr, exitCode } = await run(["--cap", "1.5", "--window", "24h"]);
++    expect(exitCode).toBe(1);
++    expect(stderr).toMatch(/invalid cap/);
++  });
++});
+diff --git a/packages/cli/src/commands/ledger-window.ts b/packages/cli/src/commands/ledger-window.ts
+new file mode 100644
+index 0000000..47ee851
+--- /dev/null
++++ b/packages/cli/src/commands/ledger-window.ts
+@@ -0,0 +1,168 @@
++import { Command } from "commander";
++import {
++  estimateTumblingWindow,
++  TumblingWindowInputError,
++  type TumblingWindowEstimate,
++} from "../tumbling-window.js";
++
++// `vellar ledger-window` — estimate the on-chain spending-limit window.
++//
++// Reads nothing from the chain. The operator supplies the policy's cap and
++// window length plus what they know about the current window, and the command
++// reports the remaining budget and the time until the next tumbling reset. That
++// second figure answers "wait for a reset, or raise the limit?".
++
++const UNIT_MS: Record<string, number> = {
++  ms: 1,
++  s: 1_000,
++  m: 60_000,
++  h: 3_600_000,
++  d: 86_400_000,
++};
++
++/** Parse `86400000`, `90s`, `15m`, `24h` or `1d` into milliseconds. */
++export function parseDurationMs(raw: string): number {
++  const match = /^(\d+)(ms|s|m|h|d)?$/.exec(raw.trim());
++  if (!match) {
++    throw new TumblingWindowInputError(
++      `invalid window length "${raw}": use milliseconds or a number with ms, s, m, h or d`,
++    );
++  }
++  const ms = Number(match[1]) * UNIT_MS[match[2] ?? "ms"]!;
++  if (!Number.isSafeInteger(ms) || ms <= 0) {
++    throw new TumblingWindowInputError(`invalid window length "${raw}": must be greater than zero`);
++  }
++  return ms;
++}
++
++/** Parse an ISO-8601 timestamp or epoch milliseconds. */
++export function parseInstantMs(raw: string, label: string): number {
++  const ms = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
++  if (!Number.isFinite(ms)) {
++    throw new TumblingWindowInputError(`invalid ${label} "${raw}": use ISO-8601 or epoch milliseconds`);
++  }
++  return ms;
++}
++
++function parseBaseUnits(raw: string, label: string): bigint {
++  if (!/^\d+$/.test(raw)) {
++    throw new TumblingWindowInputError(
++      `invalid ${label} "${raw}": must be a non-negative integer in the asset's base units`,
++    );
++  }
++  return BigInt(raw);
++}
++
++/** Render a millisecond span as `1d 2h 3m 4s`, or `0s`. */
++export function formatDuration(ms: number): string {
++  if (ms < 1_000) return ms <= 0 ? "0s" : `${ms}ms`;
++  const parts: string[] = [];
++  let rest = Math.floor(ms / 1_000);
++  for (const [unit, size] of [
++    ["d", 86_400],
++    ["h", 3_600],
++    ["m", 60],
++    ["s", 1],
++  ] as const) {
++    const n = Math.floor(rest / size);
++    if (n > 0) parts.push(`${n}${unit}`);
++    rest -= n * size;
++  }
++  return parts.join(" ");
++}
++
++export interface LedgerWindowOptions {
++  cap: string;
++  window: string;
++  windowStart?: string;
++  spent: string;
++  now?: string;
++  json?: boolean;
++}
++
++export interface LedgerWindowReport extends TumblingWindowEstimate {
++  cap: bigint;
++  windowMs: number;
++  nowMs: number;
++}
++
++export function computeLedgerWindow(opts: LedgerWindowOptions, clock: () => number = Date.now): LedgerWindowReport {
++  const cap = parseBaseUnits(opts.cap, "cap");
++  const windowMs = parseDurationMs(opts.window);
++  const spent = parseBaseUnits(opts.spent, "spent");
++  const nowMs = opts.now !== undefined ? parseInstantMs(opts.now, "now") : clock();
++  const windowStartMs =
++    opts.windowStart !== undefined ? parseInstantMs(opts.windowStart, "window start") : undefined;
++
++  const estimate = estimateTumblingWindow({
++    cap,
++    windowMs,
++    spent,
++    nowMs,
++    ...(windowStartMs !== undefined ? { windowStartMs } : {}),
++  });
++  return { ...estimate, cap, windowMs, nowMs };
++}
++
++let clock: () => number = Date.now;
++
++/** For testing: inject a fixed clock. Pass undefined to restore Date.now. */
++export function setLedgerWindowClock(fn: (() => number) | undefined): void {
++  clock = fn ?? Date.now;
++}
++
++export function makeLedgerWindowCommand(): Command {
++  return new Command("ledger-window")
++    .description(
++      "Estimate remaining on-chain spending-limit budget and time until the next tumbling window reset",
++    )
++    .requiredOption("--cap <baseUnits>", "Policy cap per window, in the asset's base units")
++    .requiredOption("--window <duration>", "Window length: milliseconds, or e.g. 90s, 15m, 24h, 1d")
++    .option("--window-start <time>", "When the current window started (ISO-8601 or epoch ms)")
++    .option("--spent <baseUnits>", "Spent so far in the current window", "0")
++    .option("--now <time>", "Evaluate at this time instead of the system clock")
++    .option("--json", "Output raw JSON")
++    .action((opts: LedgerWindowOptions) => {
++      try {
++        const r = computeLedgerWindow(opts, clock);
++
++        if (opts.json) {
++          console.log(
++            JSON.stringify(
++              {
++                cap: r.cap.toString(),
++                windowMs: r.windowMs,
++                spent: r.spent.toString(),
++                remaining: r.remaining.toString(),
++                msUntilReset: r.msUntilReset,
++                windowEndsAt: r.windowEndsAtMs !== undefined ? new Date(r.windowEndsAtMs).toISOString() : null,
++                rolledOver: r.rolledOver,
++                estimate: true,
++              },
++              null,
++              2,
++            ),
++          );
++          return;
++        }
++
++        console.log("On-chain spending-limit window (estimate):");
++        console.log(`  cap:              ${r.cap}`);
++        console.log(`  spent:            ${r.spent}`);
++        console.log(`  remaining:        ${r.remaining}`);
++        console.log(`  time until reset: ${formatDuration(r.msUntilReset)}`);
++        if (r.windowEndsAtMs !== undefined) {
++          console.log(`  window ends at:   ${new Date(r.windowEndsAtMs).toISOString()}`);
++        } else {
++          console.log("  window ends at:   (no window open; the next spend starts one)");
++        }
++        if (r.rolledOver) {
++          console.log("  note: the supplied window has elapsed, so its spend no longer counts");
++        }
++        console.log("This is an estimate from the values you supplied. Only the chain decides.");
++      } catch (err) {
++        console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
++        process.exit(1);
++      }
++    });
++}
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 057fc57..c5313ce 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -7,3 +7,11 @@ export type { PaymentRequired, Requirement } from "./commands/quote.js";
+ export { makePayCommand, selectRequirement } from "./commands/pay.js";
+ export { makeInspectCommand, HORIZON_URLS } from "./commands/inspect.js";
+ export { makeSessionCommand } from "./commands/session.js";
++export { makeLedgerWindowCommand } from "./commands/ledger-window.js";
++export {
++  makeFriendbotCommand,
++  fundWithFriendbot,
++  FriendbotError,
++  FriendbotRateLimitedError,
++  FRIENDBOT_URL,
++} from "./commands/friendbot.js";
+diff --git a/packages/cli/src/tumbling-window.ts b/packages/cli/src/tumbling-window.ts
+new file mode 100644
+index 0000000..25bb563
+--- /dev/null
++++ b/packages/cli/src/tumbling-window.ts
+@@ -0,0 +1,115 @@
++// A client-side ESTIMATE of the on-chain spending-limit policy's tumbling window.
++//
++// The policy caps cumulative spend per fixed window. When the window elapses,
++// spent resets to zero and the next window starts with the next spend — it does
++// not slide and does not decay. See website/content/docs/architecture/spending-policies.md
++// ("The fixed tumbling window") and website/content/docs/reference/honesty.md.
++//
++// This is an estimate, never an oracle. It is only as good as the inputs the
++// caller supplies (cap, window length, window start, spent so far), and the
++// chain is the only thing that decides. A payment this helper says fits can
++// still be refused by the policy during the facilitator's re-simulation.
++//
++// The MCP payer's session ledger (packages/mcp-x402-payer/src/ledger.ts) is a
++// different layer again — see mcp-payer-session-vs-onchain.md in this folder.
++
++export class TumblingWindowInputError extends Error {
++  constructor(message: string) {
++    super(message);
++    this.name = "TumblingWindowInputError";
++  }
++}
++
++export interface TumblingWindowInput {
++  /** The policy's cap per window, in the asset's base units. */
++  cap: bigint;
++  /** Window length in milliseconds. */
++  windowMs: number;
++  /** When the current window started (epoch ms). Omit if nothing has been spent yet. */
++  windowStartMs?: number;
++  /** Spent so far inside the window that started at `windowStartMs`. */
++  spent: bigint;
++  /** The time to evaluate at (epoch ms). */
++  nowMs: number;
++}
++
++export interface TumblingWindowEstimate {
++  /** Spend counted against the window in force at `nowMs`. */
++  spent: bigint;
++  /** `cap - spent`, floored at zero. */
++  remaining: bigint;
++  /**
++   * Milliseconds until the window in force resets. When the previous window
++   * has already elapsed (or none has started), the next window starts with the
++   * next spend, so this is the full window length.
++   */
++  msUntilReset: number;
++  /** Epoch ms at which the window in force ends, or undefined if none is open. */
++  windowEndsAtMs?: number;
++  /** True when the supplied window has elapsed and its spend no longer counts. */
++  rolledOver: boolean;
++}
++
++function validate(input: TumblingWindowInput): void {
++  if (input.cap <= 0n) {
++    throw new TumblingWindowInputError(`cap must be greater than zero: got ${input.cap}`);
++  }
++  if (!Number.isFinite(input.windowMs) || !Number.isInteger(input.windowMs) || input.windowMs <= 0) {
++    throw new TumblingWindowInputError(
++      `window length must be a positive whole number of milliseconds: got ${input.windowMs}`,
++    );
++  }
++  if (input.spent < 0n) {
++    throw new TumblingWindowInputError(`spent must not be negative: got ${input.spent}`);
++  }
++  if (!Number.isFinite(input.nowMs)) {
++    throw new TumblingWindowInputError(`now must be a finite epoch-ms value: got ${input.nowMs}`);
++  }
++  if (input.windowStartMs !== undefined) {
++    if (!Number.isFinite(input.windowStartMs)) {
++      throw new TumblingWindowInputError(
++        `window start must be a finite epoch-ms value: got ${input.windowStartMs}`,
++      );
++    }
++    if (input.windowStartMs > input.nowMs) {
++      throw new TumblingWindowInputError(
++        `window start ${new Date(input.windowStartMs).toISOString()} is in the future`,
++      );
++    }
++  } else if (input.spent !== 0n) {
++    throw new TumblingWindowInputError("spent is non-zero but no window start was given");
++  }
++}
++
++/** Estimate remaining budget and time to the next reset at `nowMs`. */
++export function estimateTumblingWindow(input: TumblingWindowInput): TumblingWindowEstimate {
++  validate(input);
++  const { cap, windowMs, windowStartMs, nowMs } = input;
++
++  if (windowStartMs === undefined || nowMs - windowStartMs >= windowMs) {
++    return {
++      spent: 0n,
++      remaining: cap,
++      msUntilReset: windowMs,
++      rolledOver: windowStartMs !== undefined,
++    };
++  }
++
++  const spent = input.spent;
++  const windowEndsAtMs = windowStartMs + windowMs;
++  return {
++    spent,
++    remaining: cap > spent ? cap - spent : 0n,
++    msUntilReset: windowEndsAtMs - nowMs,
++    windowEndsAtMs,
++    rolledOver: false,
++  };
++}
++
++/** Would `amount` fit under the estimated on-chain window at `nowMs`? */
++export function fitsTumblingWindow(input: TumblingWindowInput, amount: bigint): boolean {
++  if (amount < 0n) {
++    throw new TumblingWindowInputError(`amount must not be negative: got ${amount}`);
++  }
++  return amount <= estimateTumblingWindow(input).remaining;
++}
