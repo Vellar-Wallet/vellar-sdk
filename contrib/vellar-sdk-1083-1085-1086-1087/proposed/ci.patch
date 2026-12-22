@@ -1,0 +1,15 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 06d36fa..c2ca4df 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -35,6 +35,10 @@ jobs:
+       # fail when the committed page no longer matches the generator output
+       # (an interface/JSDoc change that was not regenerated). See CONTRIBUTING.md.
+       - run: node scripts/generate-wallet-methods.mjs --check
++      # Typed errors: every exported Error subclass in src has an error-codes.md
++      # entry, the batch errors keep the shared base type's stable `code`, and the
++      # generated "Stable error codes" table matches the registry. See CONTRIBUTING.md.
++      - run: npx vitest run contrib/vellar-sdk-1083-1085-1086-1087
+       - run: npm test
+       - run: npm run build
+ 

@@ -1,0 +1,27 @@
+diff --git a/packages/mcp-x402-payer/README.md b/packages/mcp-x402-payer/README.md
+index 56b4605..bb24f35 100644
+--- a/packages/mcp-x402-payer/README.md
++++ b/packages/mcp-x402-payer/README.md
+@@ -454,6 +454,22 @@ the agent sees a transport error instead of a payment error. Everything on the w
+ out passes through a redactor that strips registered secrets and anything
+ secret-shaped.
+ 
++### Startup diagnostics
++
++A startup failure is one line on stderr, then exit code 1:
++
++```text
++vellar-mcp-x402-payer failed to start: X402NotConfiguredError: wallet.x402 requires a valid `rpcUrl` (got undefined). ...
++```
++
++The line is the error's name and message only, never a stack, and it names the
++field to fix (`rpcUrl`, `signer` or `x402.simulationSourceAccount` for an
++`X402NotConfiguredError`). The secret is registered with the redactor before
++anything else runs, so no config value can carry it out: if a secret is pasted
++into `rpcUrl` by mistake, the SDK error quotes the value and the diagnostic prints
++`[REDACTED]` in its place. A secret sitting elsewhere in the same config object is
++never printed. Nothing goes to stdout, which belongs to the MCP transport.
++
+ ## License
+ 
+ Apache-2.0
