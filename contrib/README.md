@@ -5,6 +5,17 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Demo-seller end-to-end test, suitability doc, network safety guard, and CHANGELOG version audit (#1114, #1115, #1116, #1122)
+
+[contrib/vellar-sdk-1114-1115-1116-1122/](vellar-sdk-1114-1115-1116-1122/README.md)
+adds an opt-in integration test exercising the full documented demo-seller
+flow with independent Horizon settlement verification, a doc page on the
+demo seller's suitability and CI-usage limits, a network guard ensuring that
+test never targets pubnet/mainnet, and an audit confirming CHANGELOG.md has
+no 0.4.0 entry to trace x402.md's minimum-version claim to.
+
+---
+
 ## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
 
 [contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
