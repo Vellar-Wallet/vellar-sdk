@@ -5,6 +5,33 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Runnable examples: agent x402 flow, custom review UI, non-browser sessions, manual wiring (#1096, #1097, #1098, #1099)
+
+[contrib/vellar-sdk-1096-1097-1098-1099/](vellar-sdk-1096-1097-1098-1099/README.md)
+adds four examples that run end to end against mocks, each with a test in the
+hermetic suite:
+
+- **#1096** [`agent-x402-flow.ts`](vellar-sdk-1096-1097-1098-1099/agent-x402-flow.ts):
+  `wallet.agents.mint` with a spending-limit policy grant, then
+  `createSessionKeySigner`, then a settled `wallet.x402.fetch`. Covers the
+  same flow as the doc page from [#1050](https://github.com/Vellar-Wallet/vellar-sdk/issues/1050).
+- **#1097** [`custom-review.ts`](vellar-sdk-1096-1097-1098-1099/custom-review.ts):
+  a custom review step on `preparePayment` and `confirm`, covering approve and
+  user-cancel. Covers the same scenario as the doc page from [#1132](https://github.com/Vellar-Wallet/vellar-sdk/issues/1132).
+- **#1098** [`session-store-adapters.ts`](vellar-sdk-1096-1097-1098-1099/session-store-adapters.ts):
+  file-backed and serialized in-memory `createSessionStore` adapters for CLI
+  and server processes, with a session surviving a simulated restart. Related
+  non-browser adapter test: [#1008](https://github.com/Vellar-Wallet/vellar-sdk/issues/1008).
+- **#1099** [`manual-wiring.ts`](vellar-sdk-1096-1097-1098-1099/manual-wiring.ts):
+  `createPasskeyKitConnector`, `createPaymentClient` and `createSessionStore`
+  wired by hand in place of `createVellarWallet`. Covers the same wiring as the
+  doc page from [#1012](https://github.com/Vellar-Wallet/vellar-sdk/issues/1012).
+
+Also includes `proposed/x402-catalog-guard.patch`, which fixes a dev bug that
+makes every `wallet.x402.fetch` throw `CatalogEntryUnverifiableError`.
+
+---
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)
