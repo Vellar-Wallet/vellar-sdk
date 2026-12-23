@@ -1,0 +1,7 @@
+Proposed addition to .github/workflows/ci.yml (outside contrib/, so this is
+left as a patch for a maintainer per CONTRIBUTING.md rule 3 — see this
+folder's README). Add as a new step in the existing `ci` job, right after
+`- run: npm test`:
+
+  - name: Check batch contrib examples build and run (#1106)
+    run: node contrib/vellar-sdk-1106-1107-1112-1113/check-batch-examples.mjs
