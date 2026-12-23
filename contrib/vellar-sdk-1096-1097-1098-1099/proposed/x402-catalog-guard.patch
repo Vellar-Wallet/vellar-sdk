@@ -1,0 +1,23 @@
+diff --git a/src/x402-client.ts b/src/x402-client.ts
+index 1d04f26..2830515 100644
+--- a/src/x402-client.ts
++++ b/src/x402-client.ts
+@@ -47,7 +47,6 @@ import {
+   NoUsablePaymentOptionError,
+   PaymentRejectedError,
+   classifyCatalogEntryUrl,
+-  type CatalogEntryUnverifiableReason,
+   type PaymentRequirements,
+   type SignedPayment,
+   type SmartAccountX402Signer,
+@@ -417,8 +416,8 @@ export function expirationOffsetFor(
+  * the client, and so tests can exercise the triggers directly.
+  */
+ export function assertCatalogEntryVerifiable(url: string): void {
+-  const reason: CatalogEntryUnverifiableReason | undefined = classifyCatalogEntryUrl(url);
+-  if (reason) throw new CatalogEntryUnverifiableError(url, reason);
++  const result = classifyCatalogEntryUrl(url);
++  if (!result.verifiable) throw new CatalogEntryUnverifiableError(url, result.reason);
+ }
+ 
+ export function createX402Client(deps: X402ClientDeps): X402Client {
