@@ -5,6 +5,20 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
+
+[contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
+adds a contract test that runs every advanced.md building-block error through
+the real connector, payment-client, session-store and facade code paths. It
+adds an error-scenario fixture module, plus a check that the module covers every
+error condition documented in x402.md, advanced.md and buyers/spend-controls.md.
+It also adds an index page for the 24 x402 and agent-key error classes, each with
+its enforcement layer, and a CI drift check so a new class in that family cannot
+ship without an entry. Changes needed outside `contrib/` are verified patches in
+its `proposed/` folder.
+
+---
+
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
 [contrib/vellar-sdk-1014-1015-1016-1017/](vellar-sdk-1014-1015-1016-1017/README.md)
