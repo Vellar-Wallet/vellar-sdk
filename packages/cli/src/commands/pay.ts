@@ -1,6 +1,14 @@
 import { Command } from "commander";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Network } from "@x402/core/types";
+import {
+  DEFAULT_GATEWAY_CHAIN,
+  GatewayPaymentError,
+  explainGatewayRejection,
+  loadGatewaySession,
+  offersGateway,
+  payGateway,
+} from "./gateway.js";
 import { decodeChallenge, type Requirement } from "./quote.js";
 
 const RPC_URLS: Record<string, string> = {
@@ -59,6 +67,20 @@ export function makePayCommand(): Command {
     .option("--network <network>", "testnet or mainnet", process.env.VELLAR_NETWORK ?? "testnet")
     .option("--rpc-url <url>", "Soroban RPC URL (defaults per network)")
     .option(
+      "--gateway-key-file <path>",
+      "File containing an EVM private key (0x...) to pay Circle Gateway sellers (preferred over --gateway-key)",
+    )
+    .option(
+      "--gateway-key <key>",
+      "EVM private key (0x...) to pay Circle Gateway sellers",
+      process.env.VELLAR_GATEWAY_KEY,
+    )
+    .option(
+      "--gateway-chain <chain>",
+      "Circle Gateway chain for Gateway payments (arcTestnet, baseSepolia, ...)",
+      process.env.VELLAR_GATEWAY_CHAIN ?? DEFAULT_GATEWAY_CHAIN,
+    )
+    .option(
       "--method <method>",
       `HTTP method for both the probe and paid request (${ALLOWED_METHODS.join(", ")})`,
       "GET",
@@ -74,6 +96,9 @@ export function makePayCommand(): Command {
           max: string;
           network: string;
           rpcUrl?: string;
+          gatewayKey?: string;
+          gatewayKeyFile?: string;
+          gatewayChain: string;
           method: string;
           body?: string;
           json?: boolean;
@@ -92,22 +117,35 @@ export function makePayCommand(): Command {
             const { readFile } = await import("node:fs/promises");
             secret = (await readFile(opts.secretFile, "utf8")).trim();
           }
-          if (!secret) {
+          // The Gateway key is a separate EVM key for the second rail. Read it the
+          // same way (file preferred) and never echo it.
+          let gatewayKey = opts.gatewayKey;
+          if (opts.gatewayKeyFile) {
+            const { readFile } = await import("node:fs/promises");
+            gatewayKey = (await readFile(opts.gatewayKeyFile, "utf8")).trim();
+          }
+
+          if (!secret && !gatewayKey) {
             console.error(
               "Error: provide --secret-file (preferred), --secret, or the VELLAR_SECRET env var.",
+            );
+            console.error(
+              "       To pay a Circle Gateway seller instead, provide --gateway-key-file or VELLAR_GATEWAY_KEY.",
             );
             process.exit(1);
             return;
           }
 
-          let keypair: Keypair;
-          try {
-            keypair = Keypair.fromSecret(secret);
-          } catch {
-            // Never echo the value back: it is a secret even when malformed.
-            console.error("Error: invalid Stellar secret key (expected an S... seed).");
-            process.exit(1);
-            return;
+          let keypair: Keypair | undefined;
+          if (secret) {
+            try {
+              keypair = Keypair.fromSecret(secret);
+            } catch {
+              // Never echo the value back: it is a secret even when malformed.
+              console.error("Error: invalid Stellar secret key (expected an S... seed).");
+              process.exit(1);
+              return;
+            }
           }
 
           let maxAmount: bigint;
@@ -144,6 +182,68 @@ export function makePayCommand(): Command {
             requestBody = opts.body;
           }
 
+          // Closure so the Gateway branch can reuse the probe's decoded challenge
+          // and this command's output conventions.
+          let probedChallenge: ReturnType<typeof decodeChallenge> = null;
+          const payViaGateway = async (): Promise<void> => {
+            try {
+              const session = await loadGatewaySession(gatewayKey as string, opts.gatewayChain);
+              const outcome = await payGateway({
+                url,
+                method,
+                ...(hasBody ? { body: requestBody } : {}),
+                required: probedChallenge as NonNullable<typeof probedChallenge>,
+                maxAmount,
+                session,
+              });
+              if (outcome.response.status !== 200) {
+                if (opts.json) {
+                  console.log(
+                    JSON.stringify(
+                      { response: safeJsonParse(outcome.text), extensionResponses: outcome.extensionResponses },
+                      null,
+                      2,
+                    ),
+                  );
+                  process.exit(1);
+                  return;
+                }
+                console.error(`Not unlocked: HTTP ${outcome.response.status}`);
+                console.error(outcome.text);
+                console.error(`\n  ${explainGatewayRejection(outcome.text)}`);
+                process.exit(1);
+                return;
+              }
+              if (opts.json) {
+                console.log(
+                  JSON.stringify(
+                    {
+                      response: safeJsonParse(outcome.text),
+                      settlement: outcome.settlement,
+                      extensionResponses: outcome.extensionResponses,
+                    },
+                    null,
+                    2,
+                  ),
+                );
+                return;
+              }
+              console.error(`Payer:      ${outcome.payer}`);
+              console.error(`Paid:       ${outcome.price} base units of ${outcome.chosen.asset ?? "?"} (Circle Gateway, ${session.network})`);
+              if (outcome.settlement?.transaction) console.error(`Settlement: ${outcome.settlement.transaction}`);
+              if (outcome.extensionResponses) console.error(`Extensions: ${outcome.extensionResponses}`);
+              console.error("---");
+              console.log(outcome.text);
+            } catch (err) {
+              if (err instanceof GatewayPaymentError) {
+                console.error(`Error: ${err.message}`);
+              } else {
+                console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+              }
+              process.exit(1);
+            }
+          };
+
           // 1. Unpaid probe, same method/body as the paid request: a POST-only
           //    endpoint has no GET route to 402 off of, so probing with a
           //    hardcoded GET would 404/405 instead of surfacing the challenge.
@@ -171,11 +271,34 @@ export function makePayCommand(): Command {
             process.exit(1);
             return;
           }
+          probedChallenge = required;
 
           const networkId = NETWORK_IDS[opts.network] as Network;
           const { chosen, reason } = selectRequirement(required.accepts, networkId);
+
+          // Rail choice. Stellar is the default and is untouched: Gateway is used
+          // only when there is no payable Stellar option, or when the caller gave
+          // no Stellar secret at all.
+          const gatewayOffered = offersGateway(required.accepts);
+          if (gatewayOffered && gatewayKey && (!chosen || !keypair)) {
+            await payViaGateway();
+            return;
+          }
           if (!chosen) {
             console.error(`Error: ${reason}`);
+            if (gatewayOffered && !gatewayKey) {
+              console.error(
+                "  The seller offers Circle Gateway. Provide --gateway-key-file or VELLAR_GATEWAY_KEY to pay it.",
+              );
+            }
+            process.exit(1);
+            return;
+          }
+          if (!keypair) {
+            console.error(
+              "Error: this seller needs a Stellar payment, but no Stellar secret was provided " +
+                "(--secret-file, --secret or VELLAR_SECRET).",
+            );
             process.exit(1);
             return;
           }
@@ -210,7 +333,7 @@ export function makePayCommand(): Command {
           const { ExactStellarScheme } = await import("@x402/stellar/exact/client");
           const { createEd25519Signer } = await import("@x402/stellar");
 
-          const signer = createEd25519Signer(secret, networkId);
+          const signer = createEd25519Signer(secret as string, networkId);
           const client = new x402Client().register(
             networkId,
             new ExactStellarScheme(signer, { url: opts.rpcUrl ?? (RPC_URLS[opts.network] as string) }),

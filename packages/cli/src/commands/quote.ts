@@ -85,7 +85,13 @@ export function makeQuoteCommand(): Command {
           if (a.payTo) console.log(`Pay to: ${a.payTo}`);
           // Without sponsorship the payer needs XLM of their own, which is the
           // difference between a payable resource and an unpayable one here.
-          console.log(`Fees:   ${a.extra?.areFeesSponsored ? "sponsored" : "NOT sponsored"}`);
+          if (a.extra?.name === "GatewayWalletBatched") {
+            // Circle Gateway batches settlement, so the payer needs no gas, but it
+            // does need a Gateway balance deposited beforehand.
+            console.log("Fees:   gasless (Circle Gateway batch; needs a Gateway balance)");
+          } else {
+            console.log(`Fees:   ${a.extra?.areFeesSponsored ? "sponsored" : "NOT sponsored"}`);
+          }
         }
 
         console.log("");
