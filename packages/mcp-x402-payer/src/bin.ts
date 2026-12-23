@@ -7,9 +7,11 @@
 // on stdout, which belongs to the MCP transport.
 
 import { loadConfig } from "./config.js";
+import { loadGatewayConfig } from "./gateway-config.js";
+import { createGatewayRail, createRoutingPayer, loadGatewaySession, mergeLedgers } from "./gateway.js";
 import { createSpendLedger } from "./ledger.js";
 import { formatError, log, registerSecret } from "./output.js";
-import { createPayer } from "./payer.js";
+import { createPayer, type Payer } from "./payer.js";
 import { createMcpServer, startStdio } from "./server.js";
 import { createOfficialSigner, createSmartAccountSigner } from "./signer.js";
 import { checkX402VellarSdkVersion } from "./version-guard.js";
@@ -31,7 +33,32 @@ async function main(): Promise<void> {
   // smart-account path, where the spending limit is enforced on-chain.
   const smartAccount = config.walletAddress !== undefined;
   const signer = smartAccount ? createSmartAccountSigner(config) : createOfficialSigner(config);
-  const payer = createPayer({ config, ledger, signer });
+  const stellarPayer = createPayer({ config, ledger, signer });
+
+  // Optional second rail: Circle Gateway (USDC on an EVM chain such as Arc). Off
+  // unless VELLAR_X402_GATEWAY_KEY(_FILE) is set; with it off nothing below runs
+  // and the Stellar payer is used directly, exactly as before.
+  const gatewayConfig = loadGatewayConfig();
+  let payer: Payer = stellarPayer;
+  let serverLedger = ledger;
+  if (gatewayConfig) {
+    // Registered before anything can fail or log, same as the Stellar secret.
+    registerSecret(gatewayConfig.privateKey);
+    const session = await loadGatewaySession(gatewayConfig);
+    const rail = createGatewayRail({ config, gateway: gatewayConfig, session });
+    payer = createRoutingPayer({ stellar: stellarPayer, gateway: rail, config });
+    serverLedger = mergeLedgers(ledger, rail.ledger, session.usdc);
+    log("info", "circle gateway rail enabled", {
+      chain: gatewayConfig.chain,
+      network: session.network,
+      payer: session.address,
+      ceiling: gatewayConfig.ceiling.toString(),
+      // Stated at startup, like the Stellar spend limit, because it is the
+      // difference between a limit a compromised agent can escape and one it
+      // cannot. Gateway needs an EOA, so there is no on-chain policy behind it.
+      spendLimit: "process-only (Gateway requires an EOA; no on-chain policy)",
+    });
+  }
 
   log("info", "vellar x402 payer ready", {
     network: config.network,
@@ -43,7 +70,7 @@ async function main(): Promise<void> {
     ...(smartAccount ? { policies: config.policies.length } : {}),
   });
 
-  await startStdio(createMcpServer({ payer, config, ledger }));
+  await startStdio(createMcpServer({ payer, config, ledger: serverLedger }));
 }
 
 main().catch((err) => {

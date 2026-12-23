@@ -138,6 +138,59 @@ On macOS you can source the key from the keychain rather than a file:
 VELLAR_X402_SECRET="$(security find-generic-password -s vellar-x402-payer -w)"
 ```
 
+## Optional: pay Circle Gateway sellers (Arc)
+
+Off by default. With no Gateway variables set, nothing below runs and the payer behaves
+exactly as described above. Set a Gateway key and the same `x402_quote` and `x402_pay`
+tools can also pay a seller that takes [Circle Gateway](https://developers.circle.com/gateway/nanopayments)
+Nanopayments (USDC on an EVM chain such as Arc testnet).
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `VELLAR_X402_GATEWAY_KEY` | yes¹ | EVM private key (`0x…`) for the Gateway payer |
+| `VELLAR_X402_GATEWAY_KEY_FILE` | yes¹ | Path to a file containing it instead |
+| `VELLAR_X402_GATEWAY_CEILING` | yes | Session ceiling in USDC base units (6 decimals; `1000000` is 1 USDC). Never defaulted |
+| `VELLAR_X402_GATEWAY_CHAIN` | no | Circle chain name, default `arcTestnet` |
+
+¹ Set exactly one. Setting the chain or ceiling without a key is refused at startup.
+
+```jsonc
+"env": {
+  "VELLAR_X402_SECRET_FILE": "/run/secrets/x402-payer-key",
+  "VELLAR_X402_ASSETS": "CBIN4HTPJM2QLJ32DTRO6OCLIMM7TR7D74JDIPVQYLNYGL7SBWOXH5ND:5000000",
+  "VELLAR_X402_GATEWAY_KEY_FILE": "/run/secrets/x402-gateway-key",
+  "VELLAR_X402_GATEWAY_CEILING": "200000",
+  "VELLAR_X402_GATEWAY_CHAIN": "arcTestnet"
+}
+```
+
+How the rail is chosen: Stellar is the default and wins whenever the seller offers an
+option this server can pay. Gateway is used only when the seller offers Gateway and no
+payable Stellar option. The Stellar secret stays required, because Stellar is the
+default rail.
+
+What is different, and why it matters:
+
+- **Separate money, separate ceiling.** The Gateway key is a different account in a
+  different asset. `VELLAR_X402_GATEWAY_CEILING` is its own limit and is never shared
+  with the Stellar ceilings. `x402_session_budget` reports both.
+- **A Gateway balance is required.** Gateway payments spend USDC deposited into Gateway
+  beforehand. If it is too low the tool fails before signing with
+  `InsufficientGatewayBalanceError`, stating the exact shortfall. Nothing is spent or
+  counted.
+- **No retry loop.** A signed Gateway authorization is single-use and a failed attempt's
+  outcome can be unknown. A rejection (4xx) is reported as nothing spent. A seller error
+  after payment (5xx) is reported as indeterminate and **is** counted against the
+  ceiling, for the same reason as on the Stellar rail.
+- **The limit is process-only.** Gateway Nanopayments need a plain EOA key and do not
+  support smart contract accounts (ERC-1271), so there is no on-chain spending policy
+  behind a Gateway payment. The ceiling guards against mistakes and runaway loops, not
+  against a compromised host. Startup logs say so.
+- `x402_pay_and_call` (Bazaar search, then pay) still selects Stellar-payable results
+  only. Pay a Gateway seller by URL with `x402_pay`.
+- `@circle-fin/x402-batching` and `viem` are optional dependencies, loaded only when the
+  Gateway key is set.
+
 ## Tools
 
 ### `x402_quote(resource_url)`

@@ -2,6 +2,19 @@
 // The runnable server is ./bin.ts (`vellar-mcp-x402-payer`).
 
 export { loadConfig, type PayerConfig, type PayerNetwork } from "./config.js";
+export { DEFAULT_GATEWAY_CHAIN, loadGatewayConfig, type GatewayConfig } from "./gateway-config.js";
+export {
+  GATEWAY_BATCH_NAME,
+  createGatewayRail,
+  createRoutingPayer,
+  isGatewayRequirement,
+  loadGatewaySession,
+  mergeLedgers,
+  type GatewayRail,
+  type GatewayRailDeps,
+  type GatewaySession,
+  type RoutingPayerDeps,
+} from "./gateway.js";
 export * from "./errors.js";
 export { createMutex, createSpendLedger, type SpendLedger, type SpendSnapshot } from "./ledger.js";
 export {

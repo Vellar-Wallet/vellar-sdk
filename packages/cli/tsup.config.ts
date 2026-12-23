@@ -14,5 +14,14 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  external: ["@stellar/stellar-sdk", "@x402/core", "@x402/stellar", "commander", "vellar-sdk"],
+  external: [
+    "@stellar/stellar-sdk",
+    "@x402/core",
+    "@x402/stellar",
+    "commander",
+    "vellar-sdk",
+    // Optional dependencies, loaded lazily for the Circle Gateway rail.
+    "@circle-fin/x402-batching",
+    "viem",
+  ],
 });

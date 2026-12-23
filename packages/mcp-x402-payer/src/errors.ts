@@ -108,3 +108,25 @@ export class IndeterminateSettlementError extends Error {
     this.name = "IndeterminateSettlementError";
   }
 }
+
+/**
+ * The buyer's Circle Gateway balance is below the price.
+ *
+ * Raised BEFORE anything is signed, so nothing was spent and nothing was counted
+ * against the session ceiling. The fix is on the buyer's side: deposit USDC into
+ * Gateway (Circle's `GatewayClient.deposit`), then retry.
+ */
+export class InsufficientGatewayBalanceError extends Error {
+  constructor(
+    readonly available: bigint,
+    readonly required: bigint,
+    readonly formattedAvailable?: string,
+  ) {
+    super(
+      `Insufficient Gateway balance: ${formattedAvailable ?? available.toString()} available ` +
+        `(${available} base units), ${required} base units needed. Nothing was signed or spent. ` +
+        `Deposit USDC into Gateway for the payer address, then retry.`,
+    );
+    this.name = "InsufficientGatewayBalanceError";
+  }
+}

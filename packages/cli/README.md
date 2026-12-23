@@ -69,6 +69,37 @@ Roughly one testnet settlement in three fails with an empty `transaction` field,
 which means nothing was spent and a fresh attempt is safe. A non-empty
 `transaction` means fees were charged: do not retry.
 
+#### Paying a Circle Gateway seller (Arc)
+
+`vellar pay` can also pay a seller that takes [Circle Gateway](https://developers.circle.com/gateway/nanopayments)
+Nanopayments (USDC on an EVM chain such as Arc testnet). The Stellar path above is
+the default and is unchanged: Gateway is used only when the seller offers no payable
+Stellar option, or when you give no Stellar secret.
+
+```sh
+vellar quote https://seller.example/paid        # shows the Gateway option
+vellar pay   https://seller.example/paid \
+  --gateway-key-file ~/.vellar/gateway-key \
+  --max 50000
+```
+
+The Gateway key is a separate EVM private key (`0x…`, 32 bytes). Prefer
+`--gateway-key-file` or `VELLAR_GATEWAY_KEY` over `--gateway-key`, for the same reason
+as `--secret`. `--gateway-chain` (or `VELLAR_GATEWAY_CHAIN`) defaults to `arcTestnet`.
+`--max` is in USDC base units (6 decimals, so `10000` is $0.01).
+
+- **A Gateway balance is required.** Gateway payments spend USDC you deposited into
+  Gateway beforehand (Circle's `GatewayClient.deposit`), not your wallet balance at
+  payment time. If the balance is too low the command stops before signing and states
+  the exact shortfall.
+- **No retry.** A signed Gateway authorization is single-use, and a failed attempt's
+  outcome can be unknown, so a rejected payment is reported and never resent.
+- **`--max` is the only limit.** Gateway Nanopayments need a plain (EOA) key and do not
+  support smart contract accounts, so a smart wallet's on-chain spending policy cannot
+  apply here. The ceiling is enforced by this process, not by a contract.
+- Circle's client (`@circle-fin/x402-batching`) and `viem` are optional dependencies,
+  loaded only when a Gateway payment is made.
+
 ### `vellar inspect <tx-hash>`
 
 Look up a Stellar transaction by hash.
@@ -166,6 +197,8 @@ Returns the transaction hash.
 | `VELLAR_FACILITATOR_URL` | Facilitator base URL (default: the hosted instance)   |
 | `VELLAR_SECRET`          | Payer secret key, used by `pay` when no flag is given |
 | `VELLAR_NETWORK`         | `testnet` (default) or `mainnet`                      |
+| `VELLAR_GATEWAY_KEY`     | EVM private key for paying Circle Gateway sellers     |
+| `VELLAR_GATEWAY_CHAIN`   | Gateway chain, default `arcTestnet`                   |
 
 ## Notes
 

@@ -151,7 +151,7 @@ function describeOption(r: X402Requirement): QuotedOption {
   };
 }
 
-async function readContent(res: Response, maxBytes: number): Promise<ResourceContent> {
+export async function readContent(res: Response, maxBytes: number): Promise<ResourceContent> {
   const contentType = res.headers.get("content-type") ?? "application/octet-stream";
   const bytes = new Uint8Array(await res.arrayBuffer());
 
@@ -168,7 +168,7 @@ async function readContent(res: Response, maxBytes: number): Promise<ResourceCon
 }
 
 /** Release an unused response body so a retried attempt doesn't leak the socket. */
-async function discardBody(res: Response): Promise<void> {
+export async function discardBody(res: Response): Promise<void> {
   try {
     await res.body?.cancel();
   } catch {
