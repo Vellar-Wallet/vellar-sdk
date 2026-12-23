@@ -5,29 +5,17 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
-## Workspace vellar-sdk version-floor check and mismatched-version doc (#1123, #1124)
+## Agent-key multi-budget isolation, mid-session rotation, shed temporary keys, and CLI `--max-amount` (#1052, #1055, #1057, #1060)
 
-[contrib/vellar-sdk-1123-1124/](vellar-sdk-1123-1124/README.md) adds a
-pure, self-contained semver-floor check confirming `packages/cli` and
-`packages/mcp-x402-payer` each declare a `vellar-sdk` range satisfying the
-documented 0.4.0 x402 minimum (run against this repo's real package.json
-files), and a doc page explaining the concrete x402 failure mode (a missing
-`wallet.x402` facade, not a degraded one) when workspace packages resolve
-mismatched `vellar-sdk` versions.
-
----
-
-## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
-
-[contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
-adds a contract test that runs every advanced.md building-block error through
-the real connector, payment-client, session-store and facade code paths. It
-adds an error-scenario fixture module, plus a check that the module covers every
-error condition documented in x402.md, advanced.md and buyers/spend-controls.md.
-It also adds an index page for the 24 x402 and agent-key error classes, each with
-its enforcement layer, and a CI drift check so a new class in that family cannot
-ship without an entry. Changes needed outside `contrib/` are verified patches in
-its `proposed/` folder.
+[contrib/vellar-sdk-1052-1055-1057-1060/](vellar-sdk-1052-1055-1057-1060/README.md)
+adds tests proving two agent keys with distinct spending-limit grants enforce
+independent budgets on a shared `wallet.x402` config (#1052), a distinct
+`TemporaryAgentKeyShedError` and tests for a temporary-store agent key shed at
+its storage TTL (#1055), tests proving mid-session key revocation fails an
+in-flight `wallet.x402.fetch` cleanly without corrupting session store or spend
+ledger state (#1057), and a `--max-amount` flag for `vellar pay` using the
+decimals-aware `maxAmount` helper and SDK `MaxAmountExceededError` semantics
+(#1060), plus proposed docs for `error-codes.md` and `packages/cli/README.md`.
 
 ---
 
