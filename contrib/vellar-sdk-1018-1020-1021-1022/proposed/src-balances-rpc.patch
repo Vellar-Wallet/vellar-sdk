@@ -1,0 +1,103 @@
+diff --git a/src/balances-rpc.ts b/src/balances-rpc.ts
+index e1cb130..8f2d62d 100644
+--- a/src/balances-rpc.ts
++++ b/src/balances-rpc.ts
+@@ -30,7 +30,98 @@ export interface RpcBalanceReaderOptions {
+   networkPassphrase: string;
+ }
+ 
++export type InvalidRpcUrlReason =
++  | "not-a-string"
++  | "empty"
++  | "unparseable"
++  | "unsupported-protocol"
++  | "insecure-protocol";
++
++/** `createRpcBalanceReader` was given an `rpcUrl` it cannot use. */
++export class InvalidRpcUrlError extends Error {
++  /** Why the value was rejected. */
++  readonly reason: InvalidRpcUrlReason;
++
++  constructor(message: string, reason: InvalidRpcUrlReason) {
++    super(message);
++    this.name = "InvalidRpcUrlError";
++    this.reason = reason;
++  }
++}
++
++/** Never echo credentials embedded in a URL (`https://user:pass@host`) into an error. */
++function describeValue(value: unknown): string {
++  if (value === undefined) return "undefined";
++  if (typeof value !== "string") return `${typeof value}`;
++  const redacted = value.replace(/\/\/[^/@\s]*@/, "//***@");
++  return JSON.stringify(redacted.length > 100 ? `${redacted.slice(0, 100)}...` : redacted);
++}
++
++const RPC_URL_HINT =
++  'Pass the Soroban RPC endpoint as `rpcUrl`, e.g. "https://soroban-testnet.stellar.org" for testnet.';
++
++/**
++ * Throws {@link InvalidRpcUrlError} unless `rpcUrl` is a non-empty string that
++ * parses as an `https:` URL. `http:` is rejected because the reader does not
++ * enable `allowHttp`: `@stellar/stellar-sdk` would refuse it anyway, so this
++ * only makes that refusal clear and named.
++ */
++export function assertValidRpcUrl(rpcUrl: unknown): asserts rpcUrl is string {
++  const got = describeValue(rpcUrl);
++  if (typeof rpcUrl !== "string") {
++    throw new InvalidRpcUrlError(
++      `createRpcBalanceReader requires a string \`rpcUrl\` (got ${got}). ${RPC_URL_HINT}`,
++      "not-a-string",
++    );
++  }
++  if (rpcUrl.trim().length === 0) {
++    throw new InvalidRpcUrlError(
++      `createRpcBalanceReader requires a non-empty \`rpcUrl\` (got ${got}). ${RPC_URL_HINT}`,
++      "empty",
++    );
++  }
++  let parsed: URL;
++  try {
++    parsed = new URL(rpcUrl);
++  } catch {
++    throw new InvalidRpcUrlError(
++      `createRpcBalanceReader requires a parseable \`rpcUrl\` (got ${got}). ${RPC_URL_HINT}`,
++      "unparseable",
++    );
++  }
++  if (parsed.protocol === "http:") {
++    throw new InvalidRpcUrlError(
++      `createRpcBalanceReader requires an https \`rpcUrl\` (got ${got}); plain http is not enabled. ${RPC_URL_HINT}`,
++      "insecure-protocol",
++    );
++  }
++  if (parsed.protocol !== "https:") {
++    throw new InvalidRpcUrlError(
++      `createRpcBalanceReader requires an https \`rpcUrl\` (got ${got}, protocol ${JSON.stringify(parsed.protocol)}). ${RPC_URL_HINT}`,
++      "unsupported-protocol",
++    );
++  }
++}
++
++/**
++ * Creates a {@link BalanceReader} that reads token balances over Soroban RPC.
++ *
++ * **Fails fast on a malformed `rpcUrl`.** The URL is validated when the reader
++ * is constructed, not when the first balance is read: an empty, non-string,
++ * unparseable, non-`https:` value throws {@link InvalidRpcUrlError} (with a
++ * `reason` of `"not-a-string"`, `"empty"`, `"unparseable"`, `"insecure-protocol"`
++ * or `"unsupported-protocol"`) right here, naming the offending value and the
++ * expected shape. This matches the construction-time check on `x402.rpcUrl`
++ * (`X402NotConfiguredError`) and replaces the raw `TypeError: Invalid URL` that
++ * `@stellar/stellar-sdk` would otherwise throw from inside the constructor.
++ * Credentials embedded in the URL are redacted from the message. Construction
++ * itself performs no network I/O.
++ *
++ * Only `getTokenBalance` touches the network: it simulates the token
++ * contract's `balance(id)` and throws if the simulation fails.
++ */
+ export function createRpcBalanceReader(options: RpcBalanceReaderOptions): BalanceReader {
++  assertValidRpcUrl(options?.rpcUrl);
+   const server = new rpc.Server(options.rpcUrl);
+ 
+   return {

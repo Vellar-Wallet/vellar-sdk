@@ -1,0 +1,39 @@
+diff --git a/src/balances.ts b/src/balances.ts
+index 4951bee..18b3c88 100644
+--- a/src/balances.ts
++++ b/src/balances.ts
+@@ -42,6 +42,34 @@ export class BatchBalanceSizeError extends Error {
+   }
+ }
+ 
++/**
++ * Creates a {@link BalanceService} over a {@link BalanceReader}.
++ *
++ * Two ways to read:
++ *
++ * - `getBalances(holder)` reads the `tokens` configured here and resolves to a
++ *   `TokenBalance[]` (the token's `symbol` / `contractId` / `decimals` plus the
++ *   raw `amount`). It is all-or-nothing: if any single read fails the whole
++ *   call rejects.
++ * - `getBalancesBatch(holder, assets)` reads the `assets` passed to the call
++ *   (not the configured `tokens`) and resolves to a `BatchBalanceResult[]`:
++ *   one entry per requested asset, **in request order**, each tagged with its
++ *   `contractId` so it can also be indexed by asset. An entry is
++ *   `{ contractId, success: true, amount }` or
++ *   `{ contractId, success: false, error }`, so one failing asset does not hide
++ *   the others. A genuine zero balance is a success with `amount: 0n`. More
++ *   than {@link MAX_BATCH_BALANCE_SIZE} assets rejects with
++ *   {@link BatchBalanceSizeError} before any read; an empty list resolves to
++ *   `[]`. Duplicate assets are read once per entry (not deduplicated).
++ *
++ * Known limitation: "batched" means one service call, not one underlying read.
++ * {@link BalanceReader} only exposes `getTokenBalance`, so a batch of N assets
++ * issues N concurrent reader calls (for the RPC reader, N simulations).
++ *
++ * @example
++ * const results = await service.getBalancesBatch(holder, [xlm, usdc]);
++ * const byAsset = Object.fromEntries(results.map((r) => [r.contractId, r]));
++ */
+ export function createBalanceService(reader: BalanceReader, tokens: TokenInfo[]): BalanceService {
+   return {
+     async getBalances(holder) {
