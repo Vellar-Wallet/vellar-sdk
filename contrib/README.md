@@ -896,6 +896,20 @@ README, and are intentionally unchanged by this submission.
 
 ---
 
+## Demo-seller integration helper, testnet USDC acquisition, guard-inheritance tests, and x402 min-version audit (#1110, #1111, #1119, #1120)
+
+[contrib/vellar-sdk-1110-1111-1119-1120/](vellar-sdk-1110-1111-1119-1120/README.md)
+adds an opt-in integration helper exercising the documented demo-seller
+payment flow via `wallet.x402.fetch`, a client helper automating the two-step
+headless testnet USDC acquisition process with distinct errors per step,
+tests confirming the demo-seller helper inherits the standard `maxAmount`/
+`allowedAssets` guards, and an audit of the documented "vellar-sdk >= 0.4.0"
+x402 minimum-version claim (no 0.4.0 tag or changelog entry exists in this
+repo, so the audit verifies current capability presence instead and
+discloses that limitation explicitly).
+
+---
+
 ## Catalog health, settlement reconciliation and sponsor monitoring (#839, #841, #842, #843)
 
 - **[contrib/issue-839/](issue-839/README.md)** (#839): `classifyCatalogHealth()`
