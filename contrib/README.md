@@ -5,6 +5,18 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Workspace vellar-sdk version-floor check and mismatched-version doc (#1123, #1124)
+
+[contrib/vellar-sdk-1123-1124/](vellar-sdk-1123-1124/README.md) adds a
+pure, self-contained semver-floor check confirming `packages/cli` and
+`packages/mcp-x402-payer` each declare a `vellar-sdk` range satisfying the
+documented 0.4.0 x402 minimum (run against this repo's real package.json
+files), and a doc page explaining the concrete x402 failure mode (a missing
+`wallet.x402` facade, not a degraded one) when workspace packages resolve
+mismatched `vellar-sdk` versions.
+
+---
+
 ## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
 
 [contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
