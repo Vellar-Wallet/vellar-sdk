@@ -925,3 +925,12 @@ README, and are intentionally unchanged by this submission.
   script that classifies the sponsor balance against the soft and hard floors,
   alerts on state changes, and can optionally (and only behind explicit guards)
   top the account back above the soft floor.
+
+## Friendbot funding flow, wallet-ready pay button, classic-vs-smart-account comparison, budget-to-maxAmount config (#1104, #1105, #1108, #1109)
+
+[contrib/vellar-sdk-1104-1105-1108-1109/](vellar-sdk-1104-1105-1108-1109/README.md)
+adds a Friendbot funding flow for a fresh testnet account, a UI pay-button
+state machine guarded by the real `WalletNotReadyError`, a side-by-side
+smart-account-vs-classic-keypair signature-shape comparison, and the
+decimals-aware `maxAmount` helper composed into a real `X402PayOptions`
+config for both a 7-decimal and a 2-decimal asset.
