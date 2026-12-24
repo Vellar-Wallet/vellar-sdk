@@ -454,6 +454,16 @@ the agent sees a transport error instead of a payment error. Everything on the w
 out passes through a redactor that strips registered secrets and anything
 secret-shaped.
 
+## Unattended signer guarantee
+
+The payer refuses to start if the constructed signer is passkey-based. Unattended
+operation requires a session-key signer (`createSessionKeySigner`). A passkey
+prompt cannot be satisfied by this process.
+
+Signature lifetime uses the SDK default `expirationLedgerOffset`
+(`DEFAULT_EXPIRATION_LEDGER_OFFSET`). Set `VELLAR_X402_EXPIRATION_LEDGER_OFFSET`
+to override it.
+
 ## License
 
 Apache-2.0

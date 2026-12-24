@@ -1,0 +1,13 @@
+Proposed addition outside contrib/ (left as a patch per CONTRIBUTING.md rule
+3 — see this folder's README).
+
+## website/content/docs/x402.md (#1124)
+
+No meta.json or other standalone-page nav file exists under
+website/content/docs/ in this repo, so this lands as a new section rather
+than a new page. Insert the full content of x402-version-mismatch.md (this
+folder) as a new "## Mismatched vellar-sdk versions across the workspace"
+section in x402.md, placed directly after the existing line stating the
+">= 0.4.0" requirement, and cross-link it from wherever the general
+workspace version-drift documentation (proposed elsewhere in the issue
+tracker, not yet landed as of this PR) ends up living.
