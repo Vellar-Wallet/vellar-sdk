@@ -108,7 +108,6 @@ MAX_TX_FEE_STROOPS=200000
 ```
 
 Verify any of these yourself:
-=======
 
 ```bash
 # exact, keypair settlement

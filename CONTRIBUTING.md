@@ -72,7 +72,6 @@ node scripts/generate-wallet-methods.mjs --check  # what CI runs
 ## Before you open a PR
 
 Make sure the package still typechecks, tests, and builds:
-=======
 
 ```sh
 npm install
