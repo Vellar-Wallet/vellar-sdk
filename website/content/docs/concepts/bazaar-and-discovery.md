@@ -173,7 +173,6 @@ hard no rather than a signal to wait. The fix is always on the seller side:
 advertise a concrete public https URL.
 
 ## Why metadata is untrusted
-=======
 
 Clients echo the resource block into the payment payload. That means every
 field in a listing arrives at the facilitator by way of a client, and the

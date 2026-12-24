@@ -7,12 +7,12 @@
 // This is a contrib reference implementation because external PRs may only
 // touch contrib/. It deliberately reads the measured fee table that actually
 // exists on dev: `MEASURED_MAX_TX_FEE_STROOPS` in
-// src/x402-budget-attributes.ts. The `estimateFeeBidRefusal` helper added in the
-// same upstream batch imports `MEASURED_FEE_BIDS` / `MeasuredPaymentType`, names
-// that the constants module does not export, so that helper cannot currently be
-// imported at runtime. The arithmetic below mirrors its intent against the real
-// constants; a maintainer can swap in the upstream helper once its imports are
-// repaired.
+// src/x402-budget-attributes.ts. An earlier `estimateFeeBidRefusal` helper in
+// src/x402-guards.ts imported `MEASURED_FEE_BIDS` / `MeasuredPaymentType`,
+// names the constants module never exported, so it could never be imported at
+// runtime; it has since been removed (#866) rather than fixed, since nothing
+// exported or tested it. The arithmetic below mirrors its intent against the
+// real, exported constants.
 
 import {
   MEASURED_MAX_TX_FEE_STROOPS,

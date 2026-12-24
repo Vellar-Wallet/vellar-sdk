@@ -5,6 +5,31 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Demo-seller end-to-end test, suitability doc, network safety guard, and CHANGELOG version audit (#1114, #1115, #1116, #1122)
+
+[contrib/vellar-sdk-1114-1115-1116-1122/](vellar-sdk-1114-1115-1116-1122/README.md)
+adds an opt-in integration test exercising the full documented demo-seller
+flow with independent Horizon settlement verification, a doc page on the
+demo seller's suitability and CI-usage limits, a network guard ensuring that
+test never targets pubnet/mainnet, and an audit confirming CHANGELOG.md has
+no 0.4.0 entry to trace x402.md's minimum-version claim to.
+
+---
+
+## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
+
+[contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
+adds a contract test that runs every advanced.md building-block error through
+the real connector, payment-client, session-store and facade code paths. It
+adds an error-scenario fixture module, plus a check that the module covers every
+error condition documented in x402.md, advanced.md and buyers/spend-controls.md.
+It also adds an index page for the 24 x402 and agent-key error classes, each with
+its enforcement layer, and a CI drift check so a new class in that family cannot
+ship without an entry. Changes needed outside `contrib/` are verified patches in
+its `proposed/` folder.
+
+---
+
 ## Agent-key multi-budget isolation, mid-session rotation, shed temporary keys, and CLI `--max-amount` (#1052, #1055, #1057, #1060)
 
 [contrib/vellar-sdk-1052-1055-1057-1060/](vellar-sdk-1052-1055-1057-1060/README.md)

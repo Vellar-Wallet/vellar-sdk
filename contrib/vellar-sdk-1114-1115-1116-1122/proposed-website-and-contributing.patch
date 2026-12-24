@@ -1,0 +1,56 @@
+Proposed additions outside contrib/ (left as a patch per CONTRIBUTING.md rule
+3 — see this folder's README).
+
+## 1. website/content/docs/facilitator.md (#1115)
+
+No meta.json or other standalone-page nav file exists under
+website/content/docs/ in this repo — every doc here is a section inside an
+existing .md file, so this lands as a new section rather than a new page.
+Insert the full content of demo-seller-suitability.md (this folder) as a new
+"## Is the demo seller suitable for my use case?" section directly after the
+existing "## Paying the deployed demo seller" section in facilitator.md.
+
+## 2. website/content/docs/x402.md (#1115)
+
+Where x402.md currently says:
+
+    Want to test against a live seller without running your own? See
+    facilitator.md's "Paying the deployed demo seller" section.
+
+Add a one-line cross-link to the new section:
+
+    See also facilitator.md's "Is the demo seller suitable for my use case?"
+    for its limits and whether it's appropriate for CI.
+
+## 3. CONTRIBUTING.md (#1114)
+
+Add a subsection under "## Integration testing" (after the existing
+`test/integration/layer2.integration.test.ts` paragraph):
+
+    ### Demo-seller end-to-end test (#1114)
+
+    `contrib/vellar-sdk-1114-1115-1116-1122/demo-seller-e2e.integration.test.ts`
+    exercises the full documented flow (funding, discovery, quote, payment)
+    against the real, deployed demo seller
+    (https://vellar-seller-demo.onrender.com), independently re-verifying the
+    settlement on Horizon. Unlike the local-stack suites above, this
+    deliberately targets a hosted, shared resource — see
+    facilitator.md's "Is the demo seller suitable for my use case?" for why
+    it is gated as opt-in/scheduled rather than run on every PR.
+
+    Run locally with:
+
+    ```sh
+    VELLAR_X402_NETWORK=testnet \
+    VELLAR_X402_SIGNER_SECRET=<funded testnet secret> \
+    VELLAR_X402_RPC_URL=https://soroban-testnet.stellar.org \
+    VELLAR_X402_SIM_SOURCE=<funded classic G-account> \
+      npx vitest run contrib/vellar-sdk-1114-1115-1116-1122/demo-seller-e2e.integration.test.ts
+    ```
+
+## 4. .github/workflows/ (optional, #1115's CI-usage guidance)
+
+Per facilitator.md's new section: add the above command as a scheduled
+(e.g. nightly `workflow_dispatch`/`schedule`) job, never as a required
+per-PR check, for the reasons stated there (cold starts, shared single
+instance, third-party uptime).
