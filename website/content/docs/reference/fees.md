@@ -81,18 +81,18 @@ concrete override with reasonable headroom above the measured range for the
 payment types you expect:
 
 ```ts
-import { suggestMaxTxFeeStroops } from "@vellar/x402";
+import { suggestMaxTxFeeStroops } from "vellar-sdk";
 
-suggestMaxTxFeeStroops("exact-classic");           // 100_000
-suggestMaxTxFeeStroops("exact-policy-governed");   // 200_000
-suggestMaxTxFeeStroops("upto-smart-account");      // 100_000
+suggestMaxTxFeeStroops("exact-classic");           // 57_422n
+suggestMaxTxFeeStroops("exact-policy-governed");   // 171_998n
+suggestMaxTxFeeStroops("upto-smart-account");      // 79_898n
 ```
 
 | Payment type | Measured fee | Suggested `MAX_TX_FEE_STROOPS` |
 | --- | --- | --- |
-| exact, classic keypair | 23,059 to 28,711 stroops | 100,000 |
-| exact, policy-governed smart account | 85,999 stroops | 200,000 |
-| upto, smart account | 39,949 stroops | 100,000 |
+| exact, classic keypair | 23,059 to 28,711 stroops | 57,422 |
+| exact, policy-governed smart account | 85,999 stroops | 171,998 |
+| upto, smart account | 39,949 stroops | 79,898 |
 
 The suggested values are derived directly from the measured ranges in the table
 above, with headroom for the bid running above the charge. If those
