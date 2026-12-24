@@ -31,6 +31,16 @@ jobs:
       # Docs snippets typecheck against the current source — a quickstart that
       # drifts from the real API fails the PR that introduces the drift.
       - run: npm run check:docs
+      # fees.md's measured fee_charged / suggested MAX_TX_FEE_STROOPS tables
+      # must agree with MEASURED_MAX_TX_FEE_STROOPS and suggestMaxTxFeeStroops()
+      # in src/x402-budget-attributes.ts — a refreshed measurement updated on
+      # only one side fails the PR that introduces the drift (#866).
+      - run: npm run check:fee-sync
+      # contrib examples and docs snippets must use mainnetConfig() rather than
+      # importing the bare MAINNET constant directly — src/config.ts ships it
+      # with rpcUrl/walletWasmHash intentionally blank, and example code that
+      # spreads or references it as-is teaches that discouraged pattern (#862).
+      - run: npm run check:mainnet-usage
       # wallet-methods.md is generated from the real VellarWallet interface —
       # fail when the committed page no longer matches the generator output
       # (an interface/JSDoc change that was not regenerated). See CONTRIBUTING.md.
