@@ -1,0 +1,26 @@
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index a5769fc..c911547 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -69,6 +69,21 @@ node scripts/generate-wallet-methods.mjs          # regenerate the page
+ node scripts/generate-wallet-methods.mjs --check  # what CI runs
+ ```
+ 
++A new error class in the x402 and agent-key family (any class declared in
++`src/x402*.ts` or `src/agents-facade.ts`) **needs an entry in
++`website/content/docs/reference/x402-agent-key-errors.md` in the same pull
++request**: its triggering condition, its enforcement layer (`client`,
++`facilitator` or `on-chain`), and a link to the file that declares it. CI fails
++when a class in the family has no entry, or an entry names a class that no
++longer exists. The same CI step fails when `x402.md`, `advanced.md` or
++`buyers/spend-controls.md` documents an error condition that has no scenario in
++`contrib/vellar-sdk-1091-1093-1094-1095/fixtures/error-scenarios.ts`. Run it
++locally with:
++
++```sh
++npx vitest run contrib/vellar-sdk-1091-1093-1094-1095
++```
++
+ ## Before you open a PR
+ 
+ Make sure the package still typechecks, tests, and builds:

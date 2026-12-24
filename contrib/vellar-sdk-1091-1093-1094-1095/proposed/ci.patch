@@ -1,0 +1,15 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 06d36fa..8077f4e 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -35,6 +35,10 @@ jobs:
+       # fail when the committed page no longer matches the generator output
+       # (an interface/JSDoc change that was not regenerated). See CONTRIBUTING.md.
+       - run: node scripts/generate-wallet-methods.mjs --check
++      # The x402 and agent-key error index must list every error class in that
++      # family, and the error fixtures must cover every error condition that
++      # x402.md, advanced.md and buyers/spend-controls.md document. See CONTRIBUTING.md.
++      - run: npx vitest run contrib/vellar-sdk-1091-1093-1094-1095
+       - run: npm test
+       - run: npm run build
+ 
