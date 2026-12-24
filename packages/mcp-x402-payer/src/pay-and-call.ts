@@ -144,6 +144,10 @@ export interface PayAndCallDeps {
  * Throws rather than returning a partial result. Every throw happens BEFORE
  * anything is signed, except a failure inside `payer.pay`, which carries its
  * own settled/unsettled distinction.
+ *
+ * Expired auth entries are retried by `payer.pay`, which signs a fresh payload
+ * on every attempt rather than resubmitting the stale one. See the SDK-level
+ * expiry tests and `packages/mcp-x402-payer/test/expired-auth-retry.test.ts`.
  */
 export async function payAndCall(
   deps: PayAndCallDeps,

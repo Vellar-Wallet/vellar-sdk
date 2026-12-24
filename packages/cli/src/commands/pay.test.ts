@@ -250,7 +250,7 @@ describe("selectRequirement", () => {
   });
 
   it("refuses an upto-only seller and names the scheme offered", () => {
-    // upto needs a contract call this classic-keypair path does not build, so
+    // upto needs a contract call this smart-account path does not build, so
     // it must be reported rather than half-attempted.
     const { chosen, reason } = selectRequirement(
       [req({ scheme: "upto" })],

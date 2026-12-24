@@ -24,9 +24,9 @@ const NETWORK_IDS: Record<string, Network> = {
 const ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 /**
- * Pick the requirement to pay. Only `exact` is payable from a classic keypair
- * here: `upto` needs a contract call the official client does not build, so an
- * upto-only seller is reported rather than half-attempted.
+ * Pick the requirement to pay. The CLI pays only from a Vellar smart account.
+ * Only `exact` is payable here: `upto` needs a contract call this client does
+ * not build, so an upto-only seller is reported rather than half-attempted.
  */
 export function selectRequirement(
   accepts: Requirement[],
@@ -51,7 +51,9 @@ export function selectRequirement(
 
 export function makePayCommand(): Command {
   return new Command("pay")
-    .description("Pay for a resource and print the content")
+    .description(
+      "Pay for a resource from a Vellar smart account and print the content. See the x402 choosing-a-path guide.",
+    )
     .argument("<url>", "Resource URL to pay for")
     .option("--secret <key>", "Payer secret key (S...)", process.env.VELLAR_SECRET)
     .option("--secret-file <path>", "Path to a file containing the secret key")

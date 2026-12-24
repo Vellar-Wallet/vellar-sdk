@@ -3,6 +3,9 @@
 Command-line tool for discovering, quoting, paying for, and inspecting
 [x402](https://x402.org) resources on Stellar.
 
+This CLI pays **only from a Vellar smart account**. To choose a path, see the
+[x402 decision guide](https://github.com/Vellar-Wallet/vellar-sdk/blob/dev/website/content/docs/x402-choosing-a-path.md).
+
 Every command supports `--json` for machine-readable output.
 
 ## Install
@@ -58,8 +61,8 @@ vellar pay https://vellar-seller-demo.onrender.com/quote \
 price exceeds `--max`, if the seller offers no `exact` option on the chosen
 network, or if the seller does not advertise sponsored fees.
 
-Only the `exact` scheme is payable from a classic keypair. An `upto`-only seller
-is reported rather than half-attempted.
+The CLI pays only from a Vellar smart account. Only the `exact` scheme is
+payable. An `upto`-only seller is reported rather than half-attempted.
 
 > **Prefer `--secret-file`.** A secret passed as `--secret` lands in shell
 > history and is visible in the process table. `VELLAR_SECRET` works too, and
@@ -69,7 +72,27 @@ Roughly one testnet settlement in three fails with an empty `transaction` field,
 which means nothing was spent and a fresh attempt is safe. A non-empty
 `transaction` means fees were charged: do not retry.
 
+### `vellar x402-config <config-path>`
+
+Validate a candidate x402 JSON config before a payment attempt. Each check is
+reported separately. The command calls the same SDK guards `createVellarWallet`
+uses, so a missing `rpcUrl` fails with `X402NotConfiguredError`.
+
+```sh
+vellar x402-config ./x402.json
+```
+
+### `vellar ledger-window <agent-key>`
+
+Estimate remaining budget in the current tumbling spend window for an agent
+key. This is an estimate only: real enforcement is on-chain.
+
+```sh
+vellar ledger-window GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN --spent 1000
+```
+
 ### `vellar inspect <tx-hash>`
+
 
 Look up a Stellar transaction by hash.
 
