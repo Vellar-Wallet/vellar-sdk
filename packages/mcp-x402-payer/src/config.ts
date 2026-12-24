@@ -9,6 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk";
+import { DEFAULT_EXPIRATION_LEDGER_OFFSET } from "vellar-sdk";
 import { ConfigError } from "./errors.js";
 
 export type PayerNetwork = "testnet" | "mainnet";
@@ -56,6 +57,12 @@ export interface PayerConfig {
    * than a missing co-signer.
    */
   readonly policies: readonly string[];
+  /**
+   * Signature expiration ceiling in ledgers. Defaults to the SDK
+   * `DEFAULT_EXPIRATION_LEDGER_OFFSET`. Override with
+   * `VELLAR_X402_EXPIRATION_LEDGER_OFFSET`.
+   */
+  readonly expirationLedgerOffset: number;
   /** The payer secret. Non-enumerable — see the module comment. */
   readonly secret: string;
 }
@@ -237,6 +244,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PayerConfig {
   }
 
   const policies = parsePolicies(env.VELLAR_X402_POLICIES);
+  const expirationRaw = env.VELLAR_X402_EXPIRATION_LEDGER_OFFSET?.trim();
+  const expirationLedgerOffset =
+    expirationRaw === undefined || expirationRaw === ""
+      ? DEFAULT_EXPIRATION_LEDGER_OFFSET
+      : Number(expirationRaw);
+  if (!Number.isInteger(expirationLedgerOffset) || expirationLedgerOffset <= 0) {
+    throw new ConfigError(
+      `VELLAR_X402_EXPIRATION_LEDGER_OFFSET must be a positive integer, got ${JSON.stringify(expirationRaw)}.`,
+    );
+  }
   if (policies.length > 0 && walletAddress === undefined) {
     // Policies only mean something for a smart account. Silently ignoring them
     // would look like layer 2 is configured when it is not.
@@ -255,6 +272,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PayerConfig {
     maxResponseBytes,
     ...(walletAddress !== undefined ? { walletAddress } : {}),
     policies,
+    expirationLedgerOffset,
   };
 
   // Non-enumerable: absent from JSON.stringify, {...spread}, Object.keys, and

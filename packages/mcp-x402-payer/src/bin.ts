@@ -11,7 +11,7 @@ import { createSpendLedger } from "./ledger.js";
 import { formatError, log, registerSecret } from "./output.js";
 import { createPayer } from "./payer.js";
 import { createMcpServer, startStdio } from "./server.js";
-import { createOfficialSigner, createSmartAccountSigner } from "./signer.js";
+import { assertUnattendedSigner, createOfficialSigner, createSmartAccountSigner } from "./signer.js";
 import { checkX402VellarSdkVersion } from "./version-guard.js";
 
 async function main(): Promise<void> {
@@ -31,6 +31,7 @@ async function main(): Promise<void> {
   // smart-account path, where the spending limit is enforced on-chain.
   const smartAccount = config.walletAddress !== undefined;
   const signer = smartAccount ? createSmartAccountSigner(config) : createOfficialSigner(config);
+  assertUnattendedSigner(signer);
   const payer = createPayer({ config, ledger, signer });
 
   log("info", "vellar x402 payer ready", {
