@@ -974,6 +974,17 @@ discloses that limitation explicitly).
   alerts on state changes, and can optionally (and only behind explicit guards)
   top the account back above the soft floor.
 
+## Combined budget policy, key rotation, tumbling window, and simple balance display (#1100, #1101, #1102, #1103)
+
+[contrib/vellar-sdk-1100-1101-1102-1103/](vellar-sdk-1100-1101-1102-1103/README.md)
+adds a combined `maxAmount` + `allowedAssets` budget policy example against the
+real `selectRequirements` decision layer, a `RotatingSigner` demonstrating
+agent key rotation mid-payment-loop without interrupting settlement, a
+runnable tumbling spend-window reset demo using the real
+`predictSpendWindowRefusal` estimate helper, and a simple balance display
+composing `formatTokenAmount` with `createBalanceService` across differently
+decimaled assets.
+
 ## Friendbot funding flow, wallet-ready pay button, classic-vs-smart-account comparison, budget-to-maxAmount config (#1104, #1105, #1108, #1109)
 
 [contrib/vellar-sdk-1104-1105-1108-1109/](vellar-sdk-1104-1105-1108-1109/README.md)
