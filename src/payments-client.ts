@@ -51,8 +51,28 @@ export class FeeSponsorshipConfigError extends Error {
 }
 
 export interface PreparedPayment {
+  /**
+   * What the caller should render for user approval before calling
+   * {@link PreparedPayment.confirm}. See {@link PaymentReview} for the exact
+   * field shape — `from`/`to` (Stellar addresses), `token` (contract id,
+   * symbol, decimals — enough to label the amount), `amount` (raw token
+   * units, pass to `formatTokenAmount(amount, token.decimals)` for a
+   * human-readable string), and `network`. It carries no signing material
+   * (no XDR, no key, no simulated transaction): it is a plain, serializable
+   * summary safe to pass to arbitrary review-UI code (#1128).
+   */
   review: PaymentReview;
-  /** Sign with the passkey and submit. Only ever call after explicit user approval. */
+  /**
+   * Sign with the passkey and submit. Only ever call after explicit user
+   * approval.
+   *
+   * Nothing in {@link PaymentClient.preparePayment} starts signing or
+   * submission on its own — no timer, no automatic resolution — and nothing
+   * is left pending if `confirm()` is never called: dropping a `PreparedPayment`
+   * without calling it leaves no signed envelope, no transaction hash, and no
+   * effect on the account (#1129, #1130). Calling `confirm()` more than once
+   * is also safe — see the "(issue #1131)" note below.
+   */
   confirm(): Promise<{ hash: string }>;
 }
 
