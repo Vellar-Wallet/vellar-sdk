@@ -935,6 +935,15 @@ README, and are intentionally unchanged by this submission.
 
 ---
 
+## Batch CI check, README index, demo-seller funding and payment helper (#1106, #1107, #1112, #1113)
+
+[contrib/vellar-sdk-1106-1107-1112-1113/](vellar-sdk-1106-1107-1112-1113/README.md)
+adds a check script that discovers every batch folder under `contrib/`, typechecks
+its example files, and runs its tests (with a proposed CI step left as a patch),
+a combined Friendbot XLM + testnet USDC funding setup for the deployed demo seller
+following the documented two-step flow, and a demo-seller payment helper returning
+the real `X402Settlement` shape.
+
 ## Demo-seller integration helper, testnet USDC acquisition, guard-inheritance tests, and x402 min-version audit (#1110, #1111, #1119, #1120)
 
 [contrib/vellar-sdk-1110-1111-1119-1120/](vellar-sdk-1110-1111-1119-1120/README.md)
