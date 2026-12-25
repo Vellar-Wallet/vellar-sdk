@@ -131,6 +131,8 @@ export const DOC_PAGES: DocPage[] = [
     description: "Wire-level verification with real settlement hashes you can check against Horizon yourself." },
   { slug: "reference/fees", title: "Fees and Sponsorship", nav: "Fees and sponsorship", section: "Reference", tab: "reference",
     description: "What fees cost by payment type, why policy-governed payments need a higher ceiling, and how the sponsor balance guards work." },
+  { slug: "reference/fee-helpers", title: "Fee Helpers Reference", nav: "Fee helpers", section: "Reference", tab: "reference",
+    description: "Maps each fee-related SDK export to the exact fees.md section it implements, and how CI keeps the two in sync." },
   { slug: "reference/honesty", title: "Honesty", nav: "Honesty", section: "Reference", tab: "reference",
     description: "Every limitation, dead end, and known gap in one place." },
   { slug: "reference/proofs", title: "Proofs", nav: "Proofs", section: "Reference", tab: "reference",
