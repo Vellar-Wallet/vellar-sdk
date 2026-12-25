@@ -14,6 +14,44 @@ with rate-limit handling, a test that the MCP payer surfaces an on-chain
 tumbling-window rejection its own ledger would have allowed, and a doc page on
 how the session ceiling relates to the on-chain cap. Changes needed outside
 `contrib/` are prepared as verified patches in its `proposed/` folder.
+## Demo-seller end-to-end test, suitability doc, network safety guard, and CHANGELOG version audit (#1114, #1115, #1116, #1122)
+
+[contrib/vellar-sdk-1114-1115-1116-1122/](vellar-sdk-1114-1115-1116-1122/README.md)
+adds an opt-in integration test exercising the full documented demo-seller
+flow with independent Horizon settlement verification, a doc page on the
+demo seller's suitability and CI-usage limits, a network guard ensuring that
+test never targets pubnet/mainnet, and an audit confirming CHANGELOG.md has
+no 0.4.0 entry to trace x402.md's minimum-version claim to.
+
+---
+
+## advanced.md error contract, fixture coverage, and the x402 error index (#1091, #1093, #1094, #1095)
+
+[contrib/vellar-sdk-1091-1093-1094-1095/](vellar-sdk-1091-1093-1094-1095/README.md)
+adds a contract test that runs every advanced.md building-block error through
+the real connector, payment-client, session-store and facade code paths. It
+adds an error-scenario fixture module, plus a check that the module covers every
+error condition documented in x402.md, advanced.md and buyers/spend-controls.md.
+It also adds an index page for the 24 x402 and agent-key error classes, each with
+its enforcement layer, and a CI drift check so a new class in that family cannot
+ship without an entry. Changes needed outside `contrib/` are verified patches in
+its `proposed/` folder.
+
+---
+
+## Agent-key multi-budget isolation, mid-session rotation, shed temporary keys, and CLI `--max-amount` (#1052, #1055, #1057, #1060)
+
+[contrib/vellar-sdk-1052-1055-1057-1060/](vellar-sdk-1052-1055-1057-1060/README.md)
+adds tests proving two agent keys with distinct spending-limit grants enforce
+independent budgets on a shared `wallet.x402` config (#1052), a distinct
+`TemporaryAgentKeyShedError` and tests for a temporary-store agent key shed at
+its storage TTL (#1055), tests proving mid-session key revocation fails an
+in-flight `wallet.x402.fetch` cleanly without corrupting session store or spend
+ledger state (#1057), and a `--max-amount` flag for `vellar pay` using the
+decimals-aware `maxAmount` helper and SDK `MaxAmountExceededError` semantics
+(#1060), plus proposed docs for `error-codes.md` and `packages/cli/README.md`.
+
+---
 
 ## formatTokenAmount boundaries, balance-reader composability, and rpc export surface (#1014, #1015, #1016, #1017)
 
@@ -906,6 +944,29 @@ README, and are intentionally unchanged by this submission.
 
 ---
 
+## Batch CI check, README index, demo-seller funding and payment helper (#1106, #1107, #1112, #1113)
+
+[contrib/vellar-sdk-1106-1107-1112-1113/](vellar-sdk-1106-1107-1112-1113/README.md)
+adds a check script that discovers every batch folder under `contrib/`, typechecks
+its example files, and runs its tests (with a proposed CI step left as a patch),
+a combined Friendbot XLM + testnet USDC funding setup for the deployed demo seller
+following the documented two-step flow, and a demo-seller payment helper returning
+the real `X402Settlement` shape.
+
+## Demo-seller integration helper, testnet USDC acquisition, guard-inheritance tests, and x402 min-version audit (#1110, #1111, #1119, #1120)
+
+[contrib/vellar-sdk-1110-1111-1119-1120/](vellar-sdk-1110-1111-1119-1120/README.md)
+adds an opt-in integration helper exercising the documented demo-seller
+payment flow via `wallet.x402.fetch`, a client helper automating the two-step
+headless testnet USDC acquisition process with distinct errors per step,
+tests confirming the demo-seller helper inherits the standard `maxAmount`/
+`allowedAssets` guards, and an audit of the documented "vellar-sdk >= 0.4.0"
+x402 minimum-version claim (no 0.4.0 tag or changelog entry exists in this
+repo, so the audit verifies current capability presence instead and
+discloses that limitation explicitly).
+
+---
+
 ## Catalog health, settlement reconciliation and sponsor monitoring (#839, #841, #842, #843)
 
 - **[contrib/issue-839/](issue-839/README.md)** (#839): `classifyCatalogHealth()`
@@ -921,3 +982,23 @@ README, and are intentionally unchanged by this submission.
   script that classifies the sponsor balance against the soft and hard floors,
   alerts on state changes, and can optionally (and only behind explicit guards)
   top the account back above the soft floor.
+
+## Combined budget policy, key rotation, tumbling window, and simple balance display (#1100, #1101, #1102, #1103)
+
+[contrib/vellar-sdk-1100-1101-1102-1103/](vellar-sdk-1100-1101-1102-1103/README.md)
+adds a combined `maxAmount` + `allowedAssets` budget policy example against the
+real `selectRequirements` decision layer, a `RotatingSigner` demonstrating
+agent key rotation mid-payment-loop without interrupting settlement, a
+runnable tumbling spend-window reset demo using the real
+`predictSpendWindowRefusal` estimate helper, and a simple balance display
+composing `formatTokenAmount` with `createBalanceService` across differently
+decimaled assets.
+
+## Friendbot funding flow, wallet-ready pay button, classic-vs-smart-account comparison, budget-to-maxAmount config (#1104, #1105, #1108, #1109)
+
+[contrib/vellar-sdk-1104-1105-1108-1109/](vellar-sdk-1104-1105-1108-1109/README.md)
+adds a Friendbot funding flow for a fresh testnet account, a UI pay-button
+state machine guarded by the real `WalletNotReadyError`, a side-by-side
+smart-account-vs-classic-keypair signature-shape comparison, and the
+decimals-aware `maxAmount` helper composed into a real `X402PayOptions`
+config for both a 7-decimal and a 2-decimal asset.

@@ -1,13 +1,23 @@
 // Reference implementation for #853, #854, #855, and #856.
 //
 // Contributor PRs may only touch contrib/. These helpers import the real
-// TESTNET, MAINNET, and mainnetConfig values and are covered by the default
-// vitest run. Merging them into src/config.ts is the integration step in
-// README.md. Until a maintainer does that, import them from this module.
+// TESTNET and mainnetConfig values and are covered by the default vitest
+// run. Merging them into src/config.ts is the integration step in README.md.
+// Until a maintainer does that, import them from this module.
 
 import { createHash } from "node:crypto";
 import { StrKey, xdr } from "@stellar/stellar-sdk";
-import { MAINNET, TESTNET, mainnetConfig, type NetworkConfig } from "../../src/config";
+import { TESTNET, mainnetConfig, type NetworkConfig } from "../../src/config";
+
+// MAINNET's usdcIssuer/usdcContractId, reproduced as literals instead of
+// importing the bare MAINNET constant (#862): src/config.ts explicitly
+// discourages referencing it directly (rpcUrl/walletWasmHash ship blank), and
+// migrateNetworkConfig below only needs these two verified fields.
+// src/config.test.ts asserts MAINNET.usdcIssuer/usdcContractId match these.
+const MAINNET_VERIFIED_USDC = {
+  usdcIssuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  usdcContractId: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+};
 
 export class NetworkConfigMigrationError extends Error {
   constructor(message: string) {
@@ -41,7 +51,7 @@ export function migrateNetworkConfig(config: Pre062NetworkConfig): NetworkConfig
         "usdcIssuer and usdcContractId are network-specific and cannot be filled in.",
     );
   }
-  const verified = config.network === "testnet" ? TESTNET : MAINNET;
+  const verified = config.network === "testnet" ? TESTNET : MAINNET_VERIFIED_USDC;
   return {
     ...config,
     network: config.network,
@@ -88,4 +98,8 @@ export function assertNativeTokenMatchesPassphrase(
   }
 }
 
-export const SHIPPED_CONFIGS = { TESTNET, MAINNET, mainnetConfig };
+// MAINNET itself is intentionally left out here — see #862: this map is
+// meant as copy-pasteable reference, and importing the bare MAINNET constant
+// is the exact pattern src/config.ts discourages. Use mainnetConfig() to get
+// a complete mainnet NetworkConfig.
+export const SHIPPED_CONFIGS = { TESTNET, mainnetConfig };
