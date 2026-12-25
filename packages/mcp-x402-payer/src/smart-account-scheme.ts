@@ -21,6 +21,7 @@ import { Address, rpc, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { AssembledTransaction } from "@stellar/stellar-sdk/contract";
 import {
   assertAuthEntryInvocation,
+  DEFAULT_EXPIRATION_LEDGER_OFFSET,
   type ExpectedInvocation,
   type SmartAccountX402Signer,
 } from "vellar-sdk";
@@ -47,7 +48,8 @@ const MIN_EXPIRATION_LEDGERS = 3;
  * legitimate settlement is affected, while a hostile seller's window shrinks
  * from 24 hours to 5 minutes — roughly 288x less exposure.
  */
-const MAX_EXPIRATION_SECONDS = 300;
+/** Seconds corresponding to the SDK default ledger offset (5s ledgers). */
+const MAX_EXPIRATION_SECONDS = (DEFAULT_EXPIRATION_LEDGER_OFFSET + EXPIRATION_SAFETY_MARGIN) * ESTIMATED_LEDGER_SECONDS;
 /**
  * Smallest signature window we will accept (security audit V-13).
  *
@@ -80,6 +82,11 @@ export interface SmartAccountSchemeDeps {
    * not a deployment typo. Used by the hostile-RPC test.
    */
   allowHttp?: boolean;
+  /**
+   * Optional override of the SDK default expiration ledger offset. When unset,
+   * the scheme uses `DEFAULT_EXPIRATION_LEDGER_OFFSET` from vellar-sdk.
+   */
+  expirationLedgerOffset?: number;
 }
 
 /** The subset of `SchemeNetworkClient` @x402/core actually calls on a client. */
@@ -92,23 +99,30 @@ export interface SchemeClientLike {
   ): Promise<{ x402Version: number; payload: { transaction: string } }>;
 }
 
-function expirationLedgersFor(maxTimeoutSeconds: number): number {
+function expirationLedgersFor(
+  maxTimeoutSeconds: number,
+  ceiling: number = DEFAULT_EXPIRATION_LEDGER_OFFSET,
+): number {
   // CLAMP, don't reject. A merchant with a generous timeout is not attacking
   // anyone, and refusing would break legitimate sellers for no security gain —
   // we are never obliged to honour the full window they ask for. The clamp
   // neutralises the risk on its own, so the payment proceeds and the operator is
   // told on stderr rather than the payment failing.
-  const requested = Math.min(maxTimeoutSeconds, MAX_EXPIRATION_SECONDS);
-  if (maxTimeoutSeconds > MAX_EXPIRATION_SECONDS) {
+  const ceilingSeconds = (ceiling + EXPIRATION_SAFETY_MARGIN) * ESTIMATED_LEDGER_SECONDS;
+  const requested = Math.min(maxTimeoutSeconds, ceilingSeconds);
+  if (maxTimeoutSeconds > ceilingSeconds) {
     log("warn", "clamped the seller's requested signature lifetime", {
       requestedSeconds: maxTimeoutSeconds,
-      clampedToSeconds: MAX_EXPIRATION_SECONDS,
+      clampedToSeconds: ceilingSeconds,
       reason:
         "a signature valid far beyond one settlement attempt can be held and settled later",
     });
   }
   const window = Math.ceil(requested / ESTIMATED_LEDGER_SECONDS);
-  const offset = Math.max(window - EXPIRATION_SAFETY_MARGIN, MIN_EXPIRATION_LEDGERS);
+  const offset = Math.min(
+    Math.max(window - EXPIRATION_SAFETY_MARGIN, MIN_EXPIRATION_LEDGERS),
+    ceiling,
+  );
 
   if (offset < MIN_VIABLE_EXPIRATION_LEDGERS) {
     // Refuse rather than sign something likely to expire in flight. Nothing is
@@ -166,7 +180,11 @@ export function createSmartAccountScheme(deps: SmartAccountSchemeDeps): SchemeCl
 
       const latest = await server.getLatestLedger();
       const expirationLedger =
-        latest.sequence + expirationLedgersFor(requirements.maxTimeoutSeconds);
+        latest.sequence +
+        expirationLedgersFor(
+          requirements.maxTimeoutSeconds,
+          deps.expirationLedgerOffset ?? DEFAULT_EXPIRATION_LEDGER_OFFSET,
+        );
 
       // Sign every auth entry belonging to the wallet. Fresh every call —
       // signatures expire in ledgers (~5s each), so a cached payload is a

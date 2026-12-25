@@ -383,7 +383,8 @@ const MIN_EXPIRATION_LEDGERS = 3;
  * here unless a caller passed `expirationLedgerOffset`. 300s / 5s = 60 ledgers,
  * less the safety margin. See the scheme client for the measurement behind 300s.
  */
-const DEFAULT_MAX_EXPIRATION_LEDGERS = 58;
+export const DEFAULT_EXPIRATION_LEDGER_OFFSET = 58;
+const DEFAULT_MAX_EXPIRATION_LEDGERS = DEFAULT_EXPIRATION_LEDGER_OFFSET;
 
 /**
  * Ledgers-from-now to set as the signature expiration. Derived from the server's

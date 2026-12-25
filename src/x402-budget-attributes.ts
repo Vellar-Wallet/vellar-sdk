@@ -311,6 +311,10 @@ export function createInMemoryBudgetAttributeTracker(): BudgetAttributeTracker {
 //
 // The measured ranges below are copied from fees.md. Keep them in sync if the
 // measurements are refreshed — everything else derives from this table.
+// `scripts/check-fee-sync.mjs` (npm run check:fee-sync) fails CI when fees.md
+// and this table disagree (#866). See
+// website/content/docs/reference/fee-helpers.md for the full mapping between
+// these exports and fees.md's sections.
 
 /** The payment shapes fees.md documents measured fee ranges for. */
 export type MeasuredFeePaymentType = "exact-classic" | "exact-policy-governed" | "upto-smart-account";

@@ -162,22 +162,38 @@ export function createPaymentClient(options: PaymentClientOptions): PaymentClien
 
       const review: PaymentReview = { from, to, token, amount, network: options.network };
 
+      // Calling confirm() more than once on the same PreparedPayment must
+      // not sign and submit twice (issue #1131) -- a double-tap on a review
+      // UI's "confirm" button, or a caller awaiting confirm() from two
+      // places, would otherwise risk a duplicate on-chain transfer. The
+      // first call's in-flight/settled promise is cached and returned as-is
+      // to every later call, rather than re-running kit.sign/submitTransaction.
+      let confirmed: Promise<{ hash: string }> | undefined;
+
       return {
         review,
-        async confirm() {
-          // Guard automatic retries: if a prior attempt settled with a
-          // fee_account mismatch, refuse to retry and surface a config error.
-          if (options.expectedSponsor !== undefined) {
-            retryPolicy.shouldRetry({
-              priorSettlement: null,
-              expectedSponsor: options.expectedSponsor,
-            });
+        confirm() {
+          if (confirmed) {
+            return confirmed;
           }
-          const signed = (await options.kit.sign(tx)) ?? tx;
-          return options.backend.submitTransaction({
-            signedXdr: signedToXdr(signed),
-            network: options.network,
-          });
+
+          confirmed = (async () => {
+            // Guard automatic retries: if a prior attempt settled with a
+            // fee_account mismatch, refuse to retry and surface a config error.
+            if (options.expectedSponsor !== undefined) {
+              retryPolicy.shouldRetry({
+                priorSettlement: null,
+                expectedSponsor: options.expectedSponsor,
+              });
+            }
+            const signed = (await options.kit.sign(tx)) ?? tx;
+            return options.backend.submitTransaction({
+              signedXdr: signedToXdr(signed),
+              network: options.network,
+            });
+          })();
+
+          return confirmed;
         },
       };
     },

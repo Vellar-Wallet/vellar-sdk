@@ -58,6 +58,20 @@ disagree. Run it locally with:
 node scripts/check-doc-defaults.mjs
 ```
 
+`website/content/docs/reference/fees.md`'s measured `fee_charged` table and
+its suggested `MAX_TX_FEE_STROOPS` table are mirrored as
+`MEASURED_MAX_TX_FEE_STROOPS` and `suggestMaxTxFeeStroops()` in
+`src/x402-budget-attributes.ts` (see
+`website/content/docs/reference/fee-helpers.md` for the full mapping). If you
+refresh a measured value in either place, **update both in the same pull
+request** — `scripts/check-fee-sync.mjs` (a sibling of `check-doc-defaults.mjs`
+above, run in CI as `npm run check:fee-sync`) fails the build when fees.md and
+the SDK constants disagree. Run it locally with:
+
+```sh
+node scripts/check-fee-sync.mjs
+```
+
 `website/content/docs/wallet-methods.md`'s member reference is generated from
 the real `VellarWallet` interface and its JSDoc in `src/client.ts`. If you
 change that interface or its comments, **rerun the generator and commit the
@@ -69,10 +83,32 @@ node scripts/generate-wallet-methods.mjs          # regenerate the page
 node scripts/generate-wallet-methods.mjs --check  # what CI runs
 ```
 
+## Mainnet example code: never import the bare `MAINNET` constant
+
+`src/config.ts` ships a `MAINNET` constant with `rpcUrl` and `walletWasmHash`
+intentionally blank (there's no public SDF mainnet RPC, and passkey-kit's
+mainnet wasm hash must be verified per deployment) — spreading or reading from
+it directly is the exact mistake `warnIfMainnetSpread()` warns about at
+runtime. Any `contrib/` example or `website/content/docs` code snippet must
+use `mainnetConfig({ rpcUrl, walletWasmHash })` instead, or, if it only needs
+one of the verified fields (e.g. `networkPassphrase`, `usdcIssuer`), reproduce
+that value as a local literal with a comment pointing at `src/config.ts` (see
+`contrib/examples/mainnet-network-info/mainnet-network-info.ts` for the
+pattern) — `src/config.test.ts` already asserts those values, so drift still
+fails CI.
+
+`scripts/check-mainnet-usage.mjs` (run in CI as `npm run check:mainnet-usage`)
+greps every non-test `contrib/**/*.{ts,mjs}` file and every fenced TS/JS code
+block in `website/content/docs/**/*.md` for an import naming the bare
+`MAINNET` export, and fails the build when one is found. Run it locally with:
+
+```sh
+node scripts/check-mainnet-usage.mjs
+```
+
 ## Before you open a PR
 
 Make sure the package still typechecks, tests, and builds:
-=======
 
 ```sh
 npm install
