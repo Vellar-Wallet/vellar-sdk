@@ -1,0 +1,112 @@
+diff --git a/src/x402-signer.ts b/src/x402-signer.ts
+index d45e2eb..6159c4b 100644
+--- a/src/x402-signer.ts
++++ b/src/x402-signer.ts
+@@ -24,7 +24,7 @@ import {
+   hash,
+   xdr,
+ } from "@stellar/stellar-sdk";
+-import type { SmartAccountX402Signer } from "./x402-types";
++import { UnsupportedCredentialTypeError, type SmartAccountX402Signer } from "./x402-types";
+ import {
+   assertCapability,
+   assertValidCapabilityRules,
+@@ -118,9 +118,7 @@ function payloadHashForEntry(
+ ) {
+   const creds = entry.credentials();
+   if (creds.switch().name !== "sorobanCredentialsAddress") {
+-    throw new Error(
+-      `x402 signer expects V1 sorobanCredentialsAddress, got ${creds.switch().name}`,
+-    );
++    throw new UnsupportedCredentialTypeError(creds.switch().name);
+   }
+   creds.address().signatureExpirationLedger(expirationLedger);
+   const preimage = buildAuthorizationEntryPreimage(
+@@ -480,9 +478,7 @@ function assertEntryAddress(
+ ): void {
+   const creds = entry.credentials();
+   if (creds.switch().name !== "sorobanCredentialsAddress") {
+-    throw new Error(
+-      `x402 signer expects V1 sorobanCredentialsAddress, got ${creds.switch().name}`,
+-    );
++    throw new UnsupportedCredentialTypeError(creds.switch().name);
+   }
+   const entryAddr = Address.fromScAddress(creds.address().address()).toString();
+   if (entryAddr !== expected) {
+diff --git a/src/x402-types.ts b/src/x402-types.ts
+index bd7cfc5..15f3011 100644
+--- a/src/x402-types.ts
++++ b/src/x402-types.ts
+@@ -140,8 +140,19 @@ export interface X402Client {
+ 
+ // ── errors ───────────────────────────────────────────────────────────────────
+ 
++/**
++ * Shared base for typed errors with a stable, machine-readable `code`. Branch on
++ * `error.code`, never on the message. A shipped code is never renamed or reused.
++ * Stand-in for the shared base type tracked in #1084.
++ */
++export abstract class VellarTypedError extends Error {
++  abstract readonly code: string;
++}
++
+ /** `wallet.x402` used without x402 config in `createVellarWallet`. */
+-export class X402NotConfiguredError extends Error {
++export class X402NotConfiguredError extends VellarTypedError {
++  readonly code = "X402_NOT_CONFIGURED";
++
+   constructor(message: string) {
+     super(message);
+     this.name = "X402NotConfiguredError";
+@@ -222,7 +233,9 @@ export function assertValidX402SmartAccountConfig(config: {
+ }
+ 
+ /** The server asked for more than the caller's `maxAmount`. No payment was signed. */
+-export class MaxAmountExceededError extends Error {
++export class MaxAmountExceededError extends VellarTypedError {
++  readonly code = "PAYMENT_MAX_AMOUNT_EXCEEDED";
++
+   constructor(
+     readonly required: bigint,
+     readonly maxAmount: bigint,
+@@ -235,6 +248,40 @@ export class MaxAmountExceededError extends Error {
+   }
+ }
+ 
++/**
++ * The auth entry's `signatureExpirationLedger` is behind the current ledger, so
++ * the facilitator will refuse it. Nothing was submitted. Sign a fresh payload:
++ * resending the same entry can never succeed.
++ */
++export class AuthEntryExpiredError extends VellarTypedError {
++  readonly code = "X402_AUTH_ENTRY_EXPIRED";
++
++  constructor(
++    readonly expirationLedger: number,
++    readonly currentLedger: number,
++  ) {
++    super(
++      `x402 auth entry expired at ledger ${expirationLedger} (current ledger ${currentLedger}). ` +
++        "Sign a fresh payload; a cached entry cannot be resent.",
++    );
++    this.name = "AuthEntryExpiredError";
++  }
++}
++
++/**
++ * The auth entry is not a V1 `sorobanCredentialsAddress` credential. The x402
++ * signer only signs V1 address credentials; source-account credentials are what
++ * the facilitator rejects as `invalid_exact_stellar_payload_unsupported_credential_type`.
++ */
++export class UnsupportedCredentialTypeError extends VellarTypedError {
++  readonly code = "X402_UNSUPPORTED_CREDENTIAL_TYPE";
++
++  constructor(readonly credentialType: string) {
++    super(`x402 signer expects V1 sorobanCredentialsAddress, got ${credentialType}`);
++    this.name = "UnsupportedCredentialTypeError";
++  }
++}
++
+ /** The server asked for an asset not in `allowedAssets`. No payment was signed. */
+ export class DisallowedAssetError extends Error {
+   constructor(

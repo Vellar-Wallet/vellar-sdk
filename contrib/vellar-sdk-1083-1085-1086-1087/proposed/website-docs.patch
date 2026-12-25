@@ -1,0 +1,29 @@
+diff --git a/website/content/docs/reference/error-codes.md b/website/content/docs/reference/error-codes.md
+index 061af31..0b7e163 100644
+--- a/website/content/docs/reference/error-codes.md
++++ b/website/content/docs/reference/error-codes.md
+@@ -37,6 +37,24 @@ charged fees. Those three states have three different correct responses.
+ > pays twice. The class name alone does not tell you which happened; the reason
+ > it carries does.
+ 
++<!-- BEGIN GENERATED: batch-errors -->
++
++## Stable error codes
++
++Branch on `error.code`, never on the message text. These codes are stable
++across releases: a code, once shipped, is never renamed or reused. The first
++four are the ones an x402 buyer meets most often.
++
++| Error | `error.code` | When thrown | Retryable |
++| --- | --- | --- | --- |
++| `X402NotConfiguredError` | `X402_NOT_CONFIGURED` | `wallet.x402` used with no `x402` config, or `createVellarWallet` given a missing or unparseable `rpcUrl`, no smart-account `signer`, or no `simulationSourceAccount` | Yes, after fixing the named config field |
++| `MaxAmountExceededError` | `PAYMENT_MAX_AMOUNT_EXCEEDED` | The server asked for more than `maxAmount`. Nothing was signed. | Yes, after raising `maxAmount` or choosing a cheaper resource |
++| `AuthEntryExpiredError` | `X402_AUTH_ENTRY_EXPIRED` | The auth entry's `signatureExpirationLedger` is behind the current ledger. Nothing was submitted. | Yes, by signing a fresh payload. Never resend the expired one. |
++| `UnsupportedCredentialTypeError` | `X402_UNSUPPORTED_CREDENTIAL_TYPE` | The auth entry is not a V1 `sorobanCredentialsAddress` credential, so the signer refuses it. Nothing was signed. | No, the simulation must produce address credentials (use a `simulationSourceAccount` that is not the payer) |
++| `X402SdkVersionError` | `X402_SDK_VERSION_UNSUPPORTED` | The MCP payer resolved a `vellar-sdk` below the 0.4.0 x402 floor and refused to start | Yes, after upgrading `vellar-sdk` |
++
++<!-- END GENERATED: batch-errors -->
++
+ ## SDK errors (wallet.x402)
+ 
+ These are thrown by the client before or during the payment loop. Every one of

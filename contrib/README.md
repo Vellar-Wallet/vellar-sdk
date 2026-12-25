@@ -5,6 +5,15 @@ A PR against the `drips` branch that changes any file outside `contrib/` is clos
 
 This folder contains reference implementations, standalone wrappers, and validation scripts addressing the assigned issues.
 
+## Typed-error docs check, generator, pinned codes, and MCP payer startup diagnostic (#1083, #1085, #1086, #1087)
+
+[contrib/vellar-sdk-1083-1085-1086-1087/](vellar-sdk-1083-1085-1086-1087/README.md)
+adds a check that every exported `src` error class is documented in
+`error-codes.md`, a generator for the page's stable-codes table that reads each
+class's `code` from the shared base type, a test pinning the codes of the four most
+important x402 errors by name, and a test that the MCP payer reports an
+`X402NotConfiguredError` at startup as one redacted stderr line. Changes needed
+outside `contrib/` are prepared as verified patches in its `proposed/` folder.
 ## Demo-seller end-to-end test, suitability doc, network safety guard, and CHANGELOG version audit (#1114, #1115, #1116, #1122)
 
 [contrib/vellar-sdk-1114-1115-1116-1122/](vellar-sdk-1114-1115-1116-1122/README.md)

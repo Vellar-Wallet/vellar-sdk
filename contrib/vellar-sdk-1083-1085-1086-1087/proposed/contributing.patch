@@ -1,0 +1,23 @@
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index a5769fc..55564fe 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -69,6 +69,18 @@ node scripts/generate-wallet-methods.mjs          # regenerate the page
+ node scripts/generate-wallet-methods.mjs --check  # what CI runs
+ ```
+ 
++**A new typed error class needs an `error-codes.md` entry in the same pull
++request.** Every exported `Error` subclass in `src` must have a row (or heading)
++in `website/content/docs/reference/error-codes.md`, and every x402, agent-key or
++MCP-payer error must also be in the batch registry with a stable `code`. CI fails
++on an undocumented class. The errors that predate this rule are on a frozen
++allowlist that may only shrink. The "Stable error codes" table is generated:
++
++```sh
++npx vitest run contrib/vellar-sdk-1083-1085-1086-1087                             # what CI runs
++VELLAR_WRITE_ERROR_CODES=1 npx vitest run contrib/vellar-sdk-1083-1085-1086-1087/error-codes-generator.test.ts  # regenerate
++```
++
+ ## Before you open a PR
+ 
+ Make sure the package still typechecks, tests, and builds:
