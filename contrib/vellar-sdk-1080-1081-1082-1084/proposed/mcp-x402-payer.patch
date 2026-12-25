@@ -1,0 +1,167 @@
+diff --git a/packages/mcp-x402-payer/README.md b/packages/mcp-x402-payer/README.md
+index 56b4605..96ef776 100644
+--- a/packages/mcp-x402-payer/README.md
++++ b/packages/mcp-x402-payer/README.md
+@@ -76,10 +76,14 @@ tells the model that retrying with a larger `max_amount` will not help.
+ npm install vellar-mcp-x402-payer
+ ```
+ 
+-Requires a resolved [`vellar-sdk`](https://www.npmjs.com/package/vellar-sdk)
+-**≥ 0.4.0** — the documented minimum for x402 features. The server checks the
+-resolved version at startup and refuses to serve x402 payments below that floor
+-with a clear error instead of an obscure missing-export failure.
++Requires [`vellar-sdk`](https://www.npmjs.com/package/vellar-sdk) **≥ 0.6.3**,
++the payer's own minimum, which `package.json` declares as `^0.6.3`. That is
++higher than the SDK-level **0.4.0** minimum for x402 features in
++[`x402.md`](../../website/content/docs/x402.md), because the payer imports
++subpaths 0.4.0 does not ship. See
++[VELLAR-SDK-VERSION.md](VELLAR-SDK-VERSION.md) for what it imports, which
++release first ships each piece, and how an older SDK fails. The startup version
++check below enforces only the 0.4.0 floor.
+ 
+ ## Configure
+ 
+@@ -97,6 +101,7 @@ one prompt injection away from being echoed back out.
+ | `VELLAR_X402_NETWORK` | no | `testnet` (default) or `mainnet` |
+ | `VELLAR_X402_RPC_URL` | no | Soroban RPC; defaults per network |
+ | `VELLAR_X402_MAX_RESPONSE_BYTES` | no | Inline-content cap, default `262144` |
++| `VELLAR_X402_SIMULATION_SOURCE` | no | A funded classic `G…` account used only as a simulation source; checked at startup (see [Startup checks](#startup-checks)) |
+ 
+ ¹ Set exactly one of the two. `VELLAR_X402_SECRET_FILE` keeps the secret out of
+ the process environment, where it is visible to child processes.
+@@ -138,6 +143,37 @@ On macOS you can source the key from the keychain rather than a file:
+ VELLAR_X402_SECRET="$(security find-generic-password -s vellar-x402-payer -w)"
+ ```
+ 
++## Startup checks
++
++The server runs these checks before it accepts a tool call. If any of them
++fails it exits non-zero with the reason on stderr (never stdout, which belongs
++to the MCP transport). A misconfiguration is reported to the operator who can
++fix it, not to an agent during its first payment.
++
++1. **vellar-sdk version floor.** The resolved `vellar-sdk` is at least the
++   x402 floor (0.4.0), or `X402SdkVersionError`.
++2. **Configuration.** The secret, assets and ceilings, network, wallet and
++   policies all parse, or `ConfigError`. The secret is registered with the
++   redactor first.
++3. **Simulation source.** If `VELLAR_X402_SIMULATION_SOURCE` is set, it must be
++   a classic `G…` account that is not the payer's key or wallet, and it must
++   exist on the configured network, meaning it has been funded with at least the
++   base reserve. One Soroban RPC `getLedgerEntries` call checks this. There are
++   three outcomes, and each has its own error and code:
++   - `InvalidSimulationSourceError` (`X402_SIMULATION_SOURCE_INVALID`): the
++     account is malformed, is a contract address, or is the payer itself.
++   - `UnfundedSimulationSourceError` (`X402_SIMULATION_SOURCE_UNFUNDED`): the
++     account has no ledger entry. The message says how to fund it.
++   - `SimulationSourceCheckFailedError` (`X402_SIMULATION_SOURCE_CHECK_FAILED`):
++     the RPC could not answer. This says nothing about the account, so the
++     server never reports it as "unfunded".
++
++   If the variable is unset, this check is skipped. The smart-account path
++   simulates from a null account and needs no funded source.
++
++A separate, operator-invoked self-test command that also exercises the signer
++is tracked in #611. These checks are the part that runs on every start.
++
+ ## Tools
+ 
+ ### `x402_quote(resource_url)`
+@@ -166,6 +202,37 @@ If the resource needs no payment, the content is returned and nothing is spent.
+ Report per-asset spend and remaining ceiling. These cannot be changed by any tool
+ call.
+ 
++## Two limits, and how to tell which one refused a payment
++
++`x402_pay` can refuse a payment, unsigned, because of either of two
++client-side limits. They live in different layers:
++
++| | `max_amount` | Session ceiling |
++| --- | --- | --- |
++| Set by | the model, on each call | the operator, in `VELLAR_X402_ASSETS` |
++| Scope | this one payment | everything this process has spent in that asset |
++| Enforced by | the SDK guard (`vellar-sdk/x402-guards`) | this server's spend ledger |
++| Error | `MaxAmountExceededError` (`required`, `maxAmount`, `asset`) | `SessionCeilingExceededError` (`attempted`, `spent`, `ceiling`, `asset`) |
++| Code | `PAYMENT_MAX_AMOUNT_EXCEEDED` | `PAYER_SESSION_CEILING_EXCEEDED` |
++
++The tool result names the error class first:
++
++```text
++Payment did not complete: MaxAmountExceededError: x402 payment of 5000 (C…) exceeds maxAmount 1000; refusing to sign.
++Payment did not complete: SessionCeilingExceededError: x402 payment of 600 would exceed this session's ceiling for asset C…: 0 already spent of 500. Refusing to sign.
++```
++
++Match on that name, or on `err.code` or `instanceof` when you embed
++`createPayer`. Do not match on the message wording. `MaxAmountExceededError`
++exported from this package is the SDK's class itself, so either import works.
++
++The SDK guard runs first. If a price is over both limits, the error is
++`MaxAmountExceededError`. A `SessionCeilingExceededError` therefore means the
++price was within `max_amount`, and only the session's remaining budget refused
++it. The fix is an operator decision: raise the ceiling or restart. A larger
++`max_amount` from the model will not help. Neither limit is a security
++boundary. See [Read this before you trust it with money](#read-this-before-you-trust-it-with-money).
++
+ ## What the agent should not believe
+ 
+ Resource descriptions, service names, mime types and the resource body itself are
+diff --git a/packages/mcp-x402-payer/VELLAR-SDK-VERSION.md b/packages/mcp-x402-payer/VELLAR-SDK-VERSION.md
+new file mode 100644
+index 0000000..0c05583
+--- /dev/null
++++ b/packages/mcp-x402-payer/VELLAR-SDK-VERSION.md
+@@ -0,0 +1,41 @@
++# Which vellar-sdk the MCP payer needs
++
++Minimum `vellar-sdk`: **0.6.3**
++
++This is the payer's own requirement. It is higher than the SDK-level minimum for
++x402 features, **0.4.0**, documented in
++[`website/content/docs/x402.md`](../../website/content/docs/x402.md). That page
++answers "which SDK has `wallet.x402`". This page answers "which SDK can
++`vellar-mcp-x402-payer` run against". The payer imports SDK subpaths that
++0.4.0 does not have.
++
++## What the payer imports, and which release first ships it
++
++| `vellar-sdk` entry | Used for | First published in |
++| --- | --- | --- |
++| `vellar-sdk` (root) | `createSessionKeySigner`, `assertAuthEntryInvocation` (smart-account path) | 0.6.0 (`assertAuthEntryInvocation`) |
++| `vellar-sdk/x402-guards` | price, asset and network guards; settlement classification; the guard errors | 0.6.0 |
++| `vellar-sdk/x402-untrusted` | fencing and sanitising server-supplied text | 0.6.0 |
++| `vellar-sdk/log-level` | `VELLAR_LOG_LEVEL` gating of stderr logs | not yet published (after 0.6.2) |
++
++These come from checking each published release's `exports` map and type
++declarations (0.4.0, 0.5.0, 0.6.0, 0.6.1, 0.6.2). No published release ships
++`vellar-sdk/log-level`, so the minimum is the first release cut from `dev`
++after 0.6.2.
++
++## What happens below the minimum
++
++- **0.6.0 to 0.6.2.** The payer does not start. `src/output.ts` imports
++  `vellar-sdk/log-level` when the module loads, so Node fails with
++  `ERR_PACKAGE_PATH_NOT_EXPORTED` before `main()` runs.
++- **Below 0.6.0.** It fails the same way on `vellar-sdk/x402-guards`.
++
++In both cases the payer's startup version check (`version-guard.ts`) never
++runs. It only checks the SDK-level 0.4.0 floor anyway, so it cannot catch the
++payer's higher requirement. The version has to be right when you install.
++
++## How this stays true
++
++`package.json` declares `"vellar-sdk": "^0.6.3"`, which matches the minimum
++above. A test reads this page, the declared range and the payer's real
++`vellar-sdk` imports, and fails if any of them disagree.
+diff --git a/packages/mcp-x402-payer/package.json b/packages/mcp-x402-payer/package.json
+index 421c931..1db4150 100644
+--- a/packages/mcp-x402-payer/package.json
++++ b/packages/mcp-x402-payer/package.json
+@@ -35,7 +35,7 @@
+     "@stellar/stellar-sdk": "^16.0.1",
+     "@x402/core": "2.22.0",
+     "@x402/stellar": "2.22.0",
+-    "vellar-sdk": "^0.6.1",
++    "vellar-sdk": "^0.6.3",
+     "zod": "^3.25.0"
+   },
+   "devDependencies": {
