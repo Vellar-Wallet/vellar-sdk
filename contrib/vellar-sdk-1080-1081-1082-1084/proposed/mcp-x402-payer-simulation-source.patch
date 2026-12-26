@@ -1,0 +1,329 @@
+diff --git a/packages/mcp-x402-payer/src/bin.ts b/packages/mcp-x402-payer/src/bin.ts
+index 780f33c..0796373 100644
+--- a/packages/mcp-x402-payer/src/bin.ts
++++ b/packages/mcp-x402-payer/src/bin.ts
+@@ -12,6 +12,7 @@ import { formatError, log, registerSecret } from "./output.js";
+ import { createPayer } from "./payer.js";
+ import { createMcpServer, startStdio } from "./server.js";
+ import { createOfficialSigner, createSmartAccountSigner } from "./signer.js";
++import { checkSimulationSourceAtStartup } from "./simulation-source.js";
+ import { checkX402VellarSdkVersion } from "./version-guard.js";
+ 
+ async function main(): Promise<void> {
+@@ -25,6 +26,10 @@ async function main(): Promise<void> {
+   // First thing after parsing: nothing emitted from here on can carry it.
+   registerSecret(config.secret);
+ 
++  // Refuse to start on an unusable simulation source rather than failing on
++  // the first payment, which nobody is watching (#1081).
++  await checkSimulationSourceAtStartup({ env: process.env, config });
++
+   const ledger = createSpendLedger(config.ceilings);
+   // Built once: the key is derived a single time, and a malformed secret fails
+   // here rather than at the first payment. A configured wallet selects the
+diff --git a/packages/mcp-x402-payer/src/funded-account.ts b/packages/mcp-x402-payer/src/funded-account.ts
+new file mode 100644
+index 0000000..ed0a1bf
+--- /dev/null
++++ b/packages/mcp-x402-payer/src/funded-account.ts
+@@ -0,0 +1,126 @@
++// Funded-account validation for simulationSourceAccount (#1081, building on #958).
++//
++// x402.md: simulationSourceAccount must be a funded classic G-account that is
++// NOT the payer. An unfunded one is only discovered when the first simulation
++// fails, which for the unattended MCP payer means the first real payment. This
++// module answers "does this account exist on the ledger?" up front.
++//
++// An account exists on Stellar only once it has been funded with at least the
++// base reserve, so "has a ledger entry" and "is funded" are the same question.
++// The lookup uses getLedgerEntries rather than rpc.Server.getAccount, because
++// getAccount turns EVERY failure, an unreachable RPC included, into
++// "Account not found". That would report an RPC outage as an unfunded account
++// and send the operator to fund an account that is fine.
++
++import { Keypair, rpc, StrKey, xdr } from "@stellar/stellar-sdk";
++import { VellarError } from "vellar-sdk";
++
++/** Answers whether an account has a ledger entry. Throws only when it cannot tell. */
++export type AccountLookup = (address: string) => Promise<{ exists: boolean }>;
++
++/** The configured simulationSourceAccount is not usable as configured. Fix the config. */
++export class InvalidSimulationSourceError extends VellarError {
++  constructor(
++    message: string,
++    readonly account: string,
++  ) {
++    super("X402_SIMULATION_SOURCE_INVALID", message);
++  }
++}
++
++/** The simulationSourceAccount has no ledger entry: it was never funded, or was merged away. */
++export class UnfundedSimulationSourceError extends VellarError {
++  constructor(
++    readonly account: string,
++    readonly network: string,
++  ) {
++    super(
++      "X402_SIMULATION_SOURCE_UNFUNDED",
++      `simulationSourceAccount ${account} does not exist on ${network}, so it cannot be the ` +
++        "source of a simulation and every payment would fail. Fund it with at least the base " +
++        "reserve (1 XLM)" +
++        (network === "testnet"
++          ? ` — e.g. curl "https://friendbot.stellar.org/?addr=${account}" — `
++          : " ") +
++        "and restart.",
++    );
++  }
++}
++
++/** The funding check could not reach a verdict (RPC unreachable or erroring). Not a statement about the account. */
++export class SimulationSourceCheckFailedError extends VellarError {
++  constructor(
++    readonly account: string,
++    readonly reason: string,
++  ) {
++    super(
++      "X402_SIMULATION_SOURCE_CHECK_FAILED",
++      `Could not check whether simulationSourceAccount ${account} is funded: ${reason}. ` +
++        "This is an RPC problem, not a finding about the account. Check VELLAR_X402_RPC_URL " +
++        "and retry.",
++    );
++  }
++}
++
++/** Default lookup: one getLedgerEntries call against Soroban RPC. */
++export function rpcAccountLookup(
++  rpcUrl: string,
++  options: { allowHttp?: boolean } = {},
++): AccountLookup {
++  const server = new rpc.Server(rpcUrl, { allowHttp: options.allowHttp ?? false });
++  return async (address) => {
++    const key = xdr.LedgerKey.account(
++      new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrPublicKey() }),
++    );
++    const { entries } = await server.getLedgerEntries(key);
++    return { exists: entries.length > 0 };
++  };
++}
++
++export interface SimulationSourceCheck {
++  /** The configured simulationSourceAccount. */
++  account: string;
++  /** Every address the payer pays FROM (its G-key and, on the smart-account path, its C-wallet). */
++  payerAddresses: readonly string[];
++  network: string;
++  lookup: AccountLookup;
++}
++
++/**
++ * Throws InvalidSimulationSourceError (bad shape, or the payer itself),
++ * UnfundedSimulationSourceError (no ledger entry), or
++ * SimulationSourceCheckFailedError (no verdict). Resolves only when the account
++ * is a distinct, existing classic account.
++ */
++export async function assertFundedSimulationSource(check: SimulationSourceCheck): Promise<void> {
++  const { account } = check;
++
++  if (!StrKey.isValidEd25519PublicKey(account)) {
++    throw new InvalidSimulationSourceError(
++      `simulationSourceAccount must be a classic G-account, got ${JSON.stringify(account)}` +
++        (StrKey.isValidContract(account)
++          ? " — that is a contract (C…) address; a smart account cannot be a transaction source."
++          : "."),
++      account,
++    );
++  }
++  if (check.payerAddresses.includes(account)) {
++    throw new InvalidSimulationSourceError(
++      `simulationSourceAccount ${account} is the payer itself. x402.md requires a different, ` +
++        "funded account: using the payer as the simulation source changes the auth entries the " +
++        "simulation produces. Configure a separate funded G-account.",
++      account,
++    );
++  }
++
++  let exists: boolean;
++  try {
++    ({ exists } = await check.lookup(account));
++  } catch (err) {
++    throw new SimulationSourceCheckFailedError(
++      account,
++      err instanceof Error ? err.message : String(err),
++    );
++  }
++  if (!exists) throw new UnfundedSimulationSourceError(account, check.network);
++}
+diff --git a/packages/mcp-x402-payer/src/index.ts b/packages/mcp-x402-payer/src/index.ts
+index 7a09fa5..3da145a 100644
+--- a/packages/mcp-x402-payer/src/index.ts
++++ b/packages/mcp-x402-payer/src/index.ts
+@@ -3,6 +3,22 @@
+ 
+ export { loadConfig, type PayerConfig, type PayerNetwork } from "./config.js";
+ export * from "./errors.js";
++export {
++  assertFundedSimulationSource,
++  InvalidSimulationSourceError,
++  rpcAccountLookup,
++  SimulationSourceCheckFailedError,
++  UnfundedSimulationSourceError,
++  type AccountLookup,
++  type SimulationSourceCheck,
++} from "./funded-account.js";
++export {
++  checkSimulationSourceAtStartup,
++  payerAddresses,
++  readSimulationSource,
++  SIMULATION_SOURCE_ENV,
++  type SimulationSourceStartupOptions,
++} from "./simulation-source.js";
+ export { createMutex, createSpendLedger, type SpendLedger, type SpendSnapshot } from "./ledger.js";
+ export {
+   clearRegisteredSecrets,
+diff --git a/packages/mcp-x402-payer/src/signer.ts b/packages/mcp-x402-payer/src/signer.ts
+index 15d3f44..17aaa0c 100644
+--- a/packages/mcp-x402-payer/src/signer.ts
++++ b/packages/mcp-x402-payer/src/signer.ts
+@@ -27,7 +27,7 @@ import type { X402Challenge, X402Requirement } from "./protocol.js";
+ import { createSmartAccountScheme } from "./smart-account-scheme.js";
+ 
+ /** Soroban RPC defaults when `VELLAR_X402_RPC_URL` is unset. */
+-const DEFAULT_RPC_URL: Record<string, string> = {
++export const DEFAULT_RPC_URL: Record<string, string> = {
+   testnet: "https://soroban-testnet.stellar.org",
+   mainnet: "https://mainnet.sorobanrpc.com",
+ };
+diff --git a/packages/mcp-x402-payer/src/simulation-source.ts b/packages/mcp-x402-payer/src/simulation-source.ts
+new file mode 100644
+index 0000000..59e986c
+--- /dev/null
++++ b/packages/mcp-x402-payer/src/simulation-source.ts
+@@ -0,0 +1,61 @@
++// Startup check for VELLAR_X402_SIMULATION_SOURCE (#1081).
++//
++// x402.md requires simulationSourceAccount to be a funded classic G-account
++// distinct from the payer. This server runs unattended, so an unfunded one is
++// refused at startup, where the operator reads the error, instead of surfacing
++// on the first payment, where only the agent does.
++
++import { Keypair } from "@stellar/stellar-sdk";
++import type { PayerConfig } from "./config.js";
++import { ConfigError } from "./errors.js";
++import { assertFundedSimulationSource, rpcAccountLookup, type AccountLookup } from "./funded-account.js";
++import { DEFAULT_RPC_URL } from "./signer.js";
++
++export const SIMULATION_SOURCE_ENV = "VELLAR_X402_SIMULATION_SOURCE";
++
++export function readSimulationSource(env: NodeJS.ProcessEnv): string | undefined {
++  const raw = env[SIMULATION_SOURCE_ENV];
++  if (raw === undefined) return undefined;
++  const value = raw.trim();
++  if (value === "") {
++    // Set-but-empty is a typo, not "unset". Treating it as unset would skip the check silently.
++    throw new ConfigError(`${SIMULATION_SOURCE_ENV} is set but empty. Unset it or name a funded G-account.`);
++  }
++  return value;
++}
++
++/** Every address the payer signs or pays from. The simulation source must be none of them. */
++export function payerAddresses(config: PayerConfig): string[] {
++  const key = Keypair.fromSecret(config.secret).publicKey();
++  return config.walletAddress !== undefined ? [key, config.walletAddress] : [key];
++}
++
++export interface SimulationSourceStartupOptions {
++  env: NodeJS.ProcessEnv;
++  config: PayerConfig;
++  /** Builds the ledger lookup for an RPC URL. Defaults to Soroban RPC getLedgerEntries. */
++  lookupFor?: (rpcUrl: string) => AccountLookup;
++}
++
++/**
++ * Validates the configured simulationSourceAccount. Resolves `{ checked: false }`
++ * when none is configured, `{ checked: true, account }` when it is funded and
++ * distinct; otherwise throws one of the funded-account errors.
++ */
++export async function checkSimulationSourceAtStartup(
++  options: SimulationSourceStartupOptions,
++): Promise<{ checked: false } | { checked: true; account: string }> {
++  const account = readSimulationSource(options.env);
++  if (account === undefined) return { checked: false };
++
++  const { config } = options;
++  const rpcUrl = config.rpcUrl ?? DEFAULT_RPC_URL[config.network]!;
++  const lookup = (options.lookupFor ?? ((url) => rpcAccountLookup(url)))(rpcUrl);
++  await assertFundedSimulationSource({
++    account,
++    payerAddresses: payerAddresses(config),
++    network: config.network,
++    lookup,
++  });
++  return { checked: true, account };
++}
+diff --git a/packages/mcp-x402-payer/test/simulation-source.test.ts b/packages/mcp-x402-payer/test/simulation-source.test.ts
+new file mode 100644
+index 0000000..26efce2
+--- /dev/null
++++ b/packages/mcp-x402-payer/test/simulation-source.test.ts
+@@ -0,0 +1,61 @@
++// Startup check for VELLAR_X402_SIMULATION_SOURCE (#1081). The full matrix,
++// including a loopback Soroban RPC, lives in
++// contrib/vellar-sdk-1080-1081-1082-1084/payer-startup.test.ts.
++
++import { Keypair } from "@stellar/stellar-sdk";
++import { describe, expect, it, vi } from "vitest";
++import { loadConfig } from "../src/config.js";
++import { ConfigError } from "../src/errors.js";
++import {
++  InvalidSimulationSourceError,
++  SimulationSourceCheckFailedError,
++  UnfundedSimulationSourceError,
++  type AccountLookup,
++} from "../src/funded-account.js";
++import { checkSimulationSourceAtStartup, SIMULATION_SOURCE_ENV } from "../src/simulation-source.js";
++import { testEnv } from "./helpers.js";
++
++const FUNDED = Keypair.random().publicKey();
++const UNFUNDED = Keypair.random().publicKey();
++
++function run(source: string | undefined, lookup: AccountLookup, secret?: Keypair) {
++  const env = {
++    ...testEnv(secret ? { secret: secret.secret() } : {}),
++    ...(source !== undefined ? { [SIMULATION_SOURCE_ENV]: source } : {}),
++  };
++  return checkSimulationSourceAtStartup({ env, config: loadConfig(env), lookupFor: () => lookup });
++}
++
++const ledger: AccountLookup = async (address) => ({ exists: address === FUNDED });
++
++describe("checkSimulationSourceAtStartup", () => {
++  it("passes a funded, distinct account", async () => {
++    await expect(run(FUNDED, ledger)).resolves.toEqual({ checked: true, account: FUNDED });
++  });
++
++  it("refuses an unfunded account with an actionable, coded error", async () => {
++    const err = await run(UNFUNDED, ledger).catch((e: unknown) => e);
++    expect(err).toBeInstanceOf(UnfundedSimulationSourceError);
++    expect(err).toMatchObject({ code: "X402_SIMULATION_SOURCE_UNFUNDED", name: "UnfundedSimulationSourceError" });
++    expect((err as Error).message).toContain("friendbot");
++  });
++
++  it("refuses the payer's own key without asking the ledger", async () => {
++    const key = Keypair.random();
++    const lookup = vi.fn(ledger);
++    await expect(run(key.publicKey(), lookup, key)).rejects.toBeInstanceOf(InvalidSimulationSourceError);
++    expect(lookup).not.toHaveBeenCalled();
++  });
++
++  it("reports an RPC failure as inconclusive, not as unfunded", async () => {
++    const err = await run(FUNDED, async () => {
++      throw new Error("ECONNREFUSED");
++    }).catch((e: unknown) => e);
++    expect(err).toBeInstanceOf(SimulationSourceCheckFailedError);
++  });
++
++  it("rejects set-but-empty, and skips the check when unset", async () => {
++    await expect(run(" ", ledger)).rejects.toBeInstanceOf(ConfigError);
++    await expect(run(undefined, ledger)).resolves.toEqual({ checked: false });
++  });
++});
